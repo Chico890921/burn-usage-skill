@@ -17,6 +17,7 @@ harness (e.g. Claude Code) where a **lead** session dispatches **implementer** a
 | `SKILL.md` | The doctrine, in three sections — A (base idea and prose), B (allowed), C (disallowed): roles, picking rules, briefing/verification discipline, CI-watching, PR mechanics, monitoring, references, session succession. |
 | `pr-report-contract.md` | The fixed section order and semantics every PR body must follow — read in full before writing any PR. |
 | `issue-filing-contract.md` | The fixed section order and semantics every filed issue must follow — read in full before filing any issue. |
+| `agents/adversary.md` | The adversarial-verifier persona: judges ONE claim and tries to refute it, returning refuted / survives / uncertain with evidence. Register it as an agent definition, or feed it to a second CLI agent via its persona/agent-file flag. |
 | `scripts/scout.py` | Find freshly-active ~0–20⭐ repos with specific good-first-issues and no stale-external-PR rot. Read-only. |
 | `scripts/notif-watch.py` | The sole standing watcher: polls GitHub notifications with its own per-thread cursor, emits one line per updated thread. |
 | `scripts/usage_query.py` | On-demand quota utilization for Claude and/or Kimi, with a constant-burn "pace ceiling" so you know the moving target. |

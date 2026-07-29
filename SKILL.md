@@ -554,6 +554,25 @@ Brief the adversarial verifier into the implementer's clone with a checklist: re
 diff against upstream, re-run the named mutations (prove the runner runs first), check the
 commit/trailer. It returns verdicts + log paths.
 
+**The verifier persona ships with this repo: `agents/adversary.md`.** Register it as an agent
+definition if your harness has one, or point a second CLI agent's persona/agent-file flag at it.
+Its header comment records what was deliberately left out and why.
+
+Three things decide whether the verify step is worth its cost:
+
+- **Route it by USAGE, not by habit.** Verification is usually the largest remaining cost on
+  whichever lane you default it to, and nothing about refuting a claim needs a particular harness.
+  Pick the lane that is under its pace ceiling, the same way §B2 picks one for implementers — do
+  not pin verification to the strained lane out of habit, and do not force it onto the cheap lane
+  when the other has headroom.
+- **Independence comes from a fresh session with no authorship stake and a brief that says
+  REFUTE — not from using a different model than the implementer.** Same model is fine. A
+  *weaker* model is not: economising on the verifier is how a verdict stops being worth the
+  dispatch that produced it.
+- **Trial any new verifier on a claim you know to be FALSE.** A true claim cannot tell a real
+  adversary from an agreeable one — both say "confirmed". Only a false claim reveals whether it
+  will actually push back, and that is a one-minute check before you start trusting its verdicts.
+
 ### Do NOT ask the verifier to re-run the full suite or the coverage gate
 
 **CI already does that, on the PR, in the maintainer's environment — and §B5 calls that the
