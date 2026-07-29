@@ -8,12 +8,19 @@ description: Use when burning otherwise-idle LLM-subscription quota on genuine o
 This skill runs a real open-source contribution drive: burning otherwise-idle
 LLM-subscription quota on genuine, mergeable GitHub work. It was extracted from a
 live run of **~40+ merged PRs across ~30 small repos, 0 quality rejections** —
-every rule below is scar tissue from that run, with the specific war-story inlined
-where it's load-bearing.
+every rule below is scar tissue from that run.
+
+Three sections: **A. Base idea and prose** (what this is and why), **B. Allowed**
+(what you may and should do), **C. Disallowed** (what you must not).
+
+Read this file in full before running the drive. It is a reference, not a summary.
 
 It assumes an agent harness where a **lead** session dispatches **implementer** and
 **verifier** subagents, plus the `gh` CLI authenticated as your contribution
-account. Runnable tooling ships under `scripts/` (see the README).
+account. Runnable tooling ships under `scripts/` (see the README). Two companion
+files ship alongside this one — `pr-report-contract.md` and
+`issue-filing-contract.md` — and are read in full before writing any PR body or
+issue body (§B6, §B10).
 
 ### Placeholder legend
 - `<GH_USER>` — your GitHub username (the contribution account).
@@ -23,27 +30,73 @@ account. Runnable tooling ships under `scripts/` (see the README).
 - `<WORK_DIR>` — scratch/clone workspace.
 - `<model>` — the model that did a given layer of work (for disclosure footers).
 
-### Standing ethics (non-negotiable)
-- **Genuine, mergeable work only.** The scarce resource is *legitimate work in
-  repos that actually respond* — not tokens, not a PR count. Any issue count is a
-  floor, not a target.
-- **Disclose AI assistance exactly once:** the PR footer + a `Co-Authored-By`
-  trailer on each commit. Nowhere else.
-- **Never argue with an anti-AI policy.** A repo that bans or rejects AI work gets
-  a respectful drop, full stop — never ship there, never undisclosed, never debate.
-- **Never star-beg** and never star on request — decline the ask silently, the code
-  is the contribution.
-- **Bounty stand-down.** Where humans are racing for reward/campaign labels or money,
-  don't compete; spend capacity where you're not taking food off someone's plate.
+---
+
+## Operating rules (the short form)
+
+Seven rules that govern how the drive is RUN, as opposed to what it does. Everything below in
+A/B/C elaborates them; when in doubt these are the summary.
+
+1. **Before filing: search open AND closed issues, AND open PRs, for a duplicate. Skip if found.**
+   (Elaborated in §B10 — "search before you produce".)
+2. **Never count a maintainer-filed or duplicate issue as a success.** Those are misses, not wins —
+   §B10's three-outcomes rule.
+3. **Report only your OWN actions. Never report account-level usage as your burn.** Your
+   usage-monitoring tooling's percentages are the ACCOUNT's consumption, shared with every other
+   session on the box; quoting them as "what I spent" is a false claim about your own work. Use
+   them to decide whether to throttle (§A), never as a report of your output.
+4. **A background agent that dies on an API error is resumed AUTOMATICALLY — do not ask.**
+   Resuming keeps its transcript; restate the return contract and give a priority order so a
+   second death banks the most valuable result first.
+5. **Execute the stated next action. Only ask before something irreversible you could not rebuild.**
+   Announcing the next step and stopping is the failure — if you have already named the action, take
+   it. Zero-loss cleanups, obvious fixes and stated next steps get applied and then reported. A
+   verified clone deletion (§C7) and a `--force-with-lease` on your own PR branch after the rev-list
+   checks (§C5) are routine and are NOT asked about; their gate is verification, not permission.
+6. **Honour any model / quota directive given at session start for the WHOLE drive** — not just the
+   first wave.
+7. **End with a successor handoff**: merged PRs, open PRs, blocked items, and the next action. See
+   §B12 for the spawn mechanics — writing the document is only half of it.
 
 ---
 
-## The doctrine
+# A. Base idea and prose
 
-**Burn otherwise-idle subscription quota on genuine open-source contribution.**
-Unused quota expires worthless; the scarce resource is legitimate, mergeable work
-in repos that actually respond. Any issue count in the request is a **floor, not a
-target**.
+## What this drive is
+
+**Burn otherwise-idle LLM-subscription quota on genuine open-source contribution.**
+Your workspace is `<DRIVE_REPO>` — the self-contained home of the drive. Your GitHub
+identity is `<GH_USER>`; forks live in `<FORK_ORG>` (can equal `<GH_USER>`).
+
+Unused quota expires worthless. That single fact is the whole economic premise: a week
+that ends with headroom left has thrown away something that cannot be banked. So the
+default posture is *spend*, not *conserve*.
+
+But the thing that is actually scarce is **legitimate, mergeable work in repos that
+actually respond** — never tokens. Any issue count in a request is a **floor, not a
+target**. Calibration from the first run: ~30 agent-written PRs, 12+ merged
+third-party, 0 quality rejections. The bottleneck was never quota — it was finding
+unclaimed, well-specified issues in repos that answer.
+
+## Standing ethics (non-negotiable)
+
+- **Genuine, mergeable work only.** The scarce resource is legitimate work in repos
+  that actually respond — not tokens, not a PR count. Any issue count is a floor.
+- **Disclose AI assistance exactly once:** the PR footer + a `Co-Authored-By` trailer
+  on each commit. Nowhere else.
+- **Never argue with an anti-AI policy.** A repo that bans or rejects AI work gets a
+  respectful drop — never ship there, never undisclosed, never debate.
+- **Never star-beg** and never star on request — decline the ask silently; the code
+  is the contribution.
+- **Bounty stand-down.** Where humans are racing for reward/campaign labels or money,
+  don't compete; spend capacity where you're not taking food off someone's plate.
+- **Honesty is load-bearing, including against yourself.** Disclose a caveat against
+  your own PR. Don't retcon a cause into something more flattering than what actually
+  happened. Offer the maintainer the choice rather than defending the implementation.
+  A number quoted to a maintainer is *your* assertion, not the agent's. A bot's
+  "Major" finding is a claim to verify, not an order.
+
+## The economics, and what "burn the quota" actually means
 
 - **Every weekly ceiling you have is a TARGET, not a limit.** If you run two quota
   lanes (e.g. a premium model AND a second cheaper implementer lane), *both* weekly
@@ -51,17 +104,28 @@ target**.
   **MOVING** constant-burn ceiling reported by your usage-monitoring tooling
   (`scripts/usage_query.py` prints it as the `max*` column), never a static
   percentage copied from a prior session. "N points from target" is always measured
-  against the CURRENT ceiling; under it → dispatch more. Rising weekly readings are
-  progress, never a reason to throttle. Watch the **short rolling window** (e.g. a
-  5-hour window) too — it can cap a session before the weekly does.
-- **Caveat: a whole-account weekly number can MISS model-SCOPED caps that bind
+  against the CURRENT ceiling; under it → dispatch more. Watch the **short rolling
+  window** too (e.g. a 5-hour window) — it can cap a session before the weekly does.
+- **Sit ON the pace line, do not go OVER it.** The moving ceiling is the number to
+  ride, and going over it is a failure state, not a badge — it means that lane will
+  exhaust before its reset, so the tail of the window is spent locked out instead of
+  contributing. Under the line, rising readings are progress and never a reason to
+  throttle; **at or over it, throttle that lane until the pace line catches up.**
+  Usage-monitoring tooling can print exactly how long that takes — that duration is
+  the length of the hold, NOT the time to reset, and the two can differ by hours.
+  Never read "over pace" as a lockout until reset.
+- **The over-pace hold governs PROACTIVE dispatch only.** New picks, new probes and
+  speculative verification stand down; answering a maintainer, a review round on an
+  open PR, and watching CI on work already shipped are committed obligations and
+  continue regardless (same carve-out as the maintainer-invitation rule in §B1). And
+  never kill an in-flight run to rebalance — the spend is already made, so killing it
+  buys nothing and loses the result.
+- **Caveat: a whole-account weekly number can MISS model-scoped caps that bind
   first.** Your top-line "weekly" figure may be an all-models aggregate; a specific
   model can be near its own scoped ceiling while the aggregate shows headroom. When
   the lead model nears a scoped cap, switch the lead OFF that model and keep
-  dispatching. (Seen live: a lead model's scoped weekly hit 95% CRITICAL while the
-  aggregate read ~85% — the table showed 2 points of headroom that didn't exist. The
-  scoped caps live only in the raw usage payload's per-limit array; `usage_query.py`
-  surfaces them as extra rows.)
+  dispatching. The scoped caps often live only in the raw usage payload's per-limit
+  array; good usage-monitoring tooling surfaces them as extra rows.
 - **A per-model lane row does NOT mean that model's dispatches are cheap.** A premium
   lead model typically draws down the GENERAL weekly, not only its own named lane. An
   open per-model row (e.g. 13% vs 37% aggregate) is a trap: every turn on that model
@@ -71,15 +135,79 @@ target**.
   the check is genuinely gnarly); reserve the premium model for the lead loop and the
   rare ultra-complicated implementer/verify stage. A separate-quota implementer lane
   (if you have one) stays the default implementer.
-- **Implementers SHIP CODE in a parallel lane.** Run implementers on their own picks
-  concurrently — judgment/prose/evidence-docs tasks first. Same rules for all lanes:
-  self-contained brief, no push/no PR (the lead ships), a report contract, one PR per
-  issue. **Lead verification is the only quality gate** (0 rejections across ~40 PRs)
-  — do NOT add standing reviewer passes. Note: some subagent harnesses BLOCK
-  subagents from writing report files — such agents return the report inline in their
-  final message, so don't demand a file path. Also check the tail bytes of any
-  agent-written document before shipping: an agent can leak tool-call framing as
-  literal trailing lines.
+- **"Burn the remaining quota" means STOP CONSERVING** — take on the work that was
+  being deferred. It does **not** mean manufacture volume to hit a number.
+
+### The gauge and the wave size answer different questions
+
+"Ceilings are targets, not limits" and "never let a quota target drive dispatch volume" do not
+conflict — they answer two different questions, and confusing them is a recurring failure mode.
+
+- **The gauge answers: should I be conserving?** Under the moving ceiling, or told to burn down a
+  remainder — no: stop deferring, take on the work that was being held back, and a rising reading
+  is progress rather than a reason to throttle. **Over the ceiling it flips to yes for that lane** —
+  hold proactive dispatch until the pace line catches up (the on-pace rule above).
+- **Orchestration capacity answers: how many dispatches do I fire right now?** However many diffs
+  you can verify, push, watch to green CI, and defend in review — usually a small number. Every
+  dispatch creates all of that downstream work, and THAT capacity is the real constraint; token
+  spend is not.
+
+So "burn the remaining quota" means *stop conserving*, never *manufacture volume* — and not
+*meter* either (dispatch one or two, measure the delta, size the next batch), which still treats
+the gauge as the thing being optimised, adds false precision, and does nothing about the real
+bottleneck. (Seen: firing six parallel implementer runs at once against a modest remainder
+produced far more diffs than could be reviewed, pushed and watched in one session; parallelism is
+fine for throughput on work you can already shepherd, it is not a lever to pull against a gauge.)
+Ask *"how many of these can I verify, push, watch, and answer properly?"*, dispatch that many, and
+let the usage number land where it lands.
+
+## Prioritizing where the next unit of work goes
+
+**A proven relationship is the default hunting ground, and you pick from it by impact, not by
+convenience.** Don't reach for a cold discovery sweep while a repo you've already shipped into
+still has worthwhile work open — a warm repo is a relationship already paid for: the maintainer
+answers, the gates are known, and a fix actually lands. Cold probing is what you do when that runs
+out, not the reflex.
+
+Keep your own ranked list of proven-active repos — ordered by your actual track record in each
+(a share-of-contribution or merge-rate figure works well). Read it live every time you pick; don't
+work from a copy pasted into this file, since it moves as work lands and a stale snapshot goes
+wrong within days. **The reasoning: these are the repos that have already disproved the recurring
+failure mode of picking a repo that looks healthy and never responds, or one that turns out to ban
+AI, or one whose queue is undeliverable** — a warm repo has already cleared all of that with actual
+merges. A cold probe starts at zero by definition and re-runs the whole gamble.
+
+**Only two things send you elsewhere:** (a) too many of your PRs are already open there —
+stacking work on one maintainer's review capacity is a cost to them, not throughput for you; or
+(b) not enough issues — the queue is exhausted or nothing left clears your bar. Both are checkable
+blocked-conditions, not vague feelings; count the open PRs and read the queue before declaring
+either.
+
+**HARD CAP: at most THREE of your PRs open in any one repo at once.** This is what (a) means —
+"too many" is a feeling, and a feeling loses every time to one more issue that looks easy. At
+three open, that repo is BLOCKED for new picks: go elsewhere on your priority list, or work the
+queue of a repo under its cap. The cap counts PRs *awaiting the maintainer*, so it falls the
+moment one merges or closes.
+- **The only override is the maintainer explicitly asking for more work** — an assignment, a
+  "take this one too," a named follow-up they invite. Their ask is their own capacity decision and
+  outranks your guess at it. Your own judgement that the next one is small does NOT override it,
+  and neither does a directive to burn quota: quota is not the constraint the cap protects.
+- **Why a number and not judgement:** review capacity is the maintainer's, not yours, and it is
+  the one cost of contributing you cannot see. Seven of our PRs once sat in a single maintainer's
+  queue at the same time — each individually justified, each green, and collectively a pile one
+  person had to work through because nothing counted them. A cap is checkable before dispatch;
+  "is this too many?" is not.
+- Independent of, and stricter than, the one-PR probe limit for **unproven** repos (§C2): that
+  one is about buying a response-latency signal, this one is about not flooding a proven
+  relationship.
+
+## Roles — the lead dispatches, it does not do
+
+| Role | Owns |
+|---|---|
+| **Lead** (this session) | Vetting picks (policy verification, external-merge history, reading the issue + its thread); pre-resolving design; writing briefs; reading the verifier's verdict; opening PRs; reading every comment/review/merge note IN FULL; answering reviews. **Judgment only.** |
+| **Implementer agent** (cheapest capable lane) | Cloning; rebasing + conflict resolution; installs; running gates/suites/builds; writing code, tests, prose; localizing bugs in source. |
+| **Verifier agent** (adversarial) | Re-running mutations/gates independently and refuting the implementer's claims. |
 
 **LEAD CONTEXT IS THE SESSION'S SCARCEST RESOURCE — DISPATCH THE WORK, DON'T DO IT.**
 Not a style preference and not about tokens — **quota is abundant, lead context is
@@ -90,334 +218,471 @@ auto-compaction this is a hard ceiling. Before every unit of work, ask *"could a
 agent do this?"* — if yes, dispatch it, even when doing it yourself feels faster. The
 tell you've slipped: you're reading tool output only an *implementer* needed (an
 install log, a dependency tree, a full suite dump, a file you're about to hand-edit).
-A rebase is a dispatch, not a chore.
+**A rebase is a dispatch, not a chore.**
 
-**Never narrate context to the user** — no mention of context size, "context wall",
-handoff bands, or window fullness, in any phrasing. Manage context silently.
+**Verification is ALSO dispatched.** The adversary has no
+authorship stake and is briefed to REFUTE, so its pass verdict is worth more than the
+lead's. The lead keeps ONLY the verdict, the judgment call on discrepancies, PR prose, and
+comms — and **any number quoted to a maintainer must trace to a log line the verifier
+cites.** The lead may still drop into the clone when a verdict smells off — the exception,
+not the routine.
 
-## Roles
+**Carve-out:** for a *tiny, exact* edit the user named explicitly, just do it. Don't
+dispatch it and don't wrap it in verification. Dispatching is for work with volume; the
+no-scaffolding rule (§C3) governs work with none.
 
-| Role | Owns |
+**Implementers SHIP CODE in a parallel lane.** Run implementers on their own picks
+concurrently — judgment/prose/evidence-docs tasks first. Same rules for all lanes:
+self-contained brief, no push/no PR (the lead ships), report contract, one PR per
+issue. **Lead verification is the only quality gate** (0 rejections across ~40 PRs)
+— do NOT add standing reviewer passes.
+
+## How a unit of work flows
+
+Pick (§B1) → policy-verify the repo (§B1) → claim by commenting, if at all (§B1) → brief
+(§B2) → adversary-verify (§B3) → ship: check the author, push, open the PR from your fork
+(§B4) → watch CI to a terminal state (§B5) → answer reviews (§B11) → bookkeeping:
+post-merge sweep, prune, refresh references, file findings upstream (§B7, §B9, §B10).
+
+Two steps are cheap to skip and expensive to have skipped: the **policy-verification pass**
+before committing to a repo (a drop there is cheaper than a wasted dispatch and infinitely
+cheaper than a ban), and **CI** — opening a PR is not the finish line, the green check is.
+
+## Posture toward the user, and toward maintainers
+
+**Never narrate or mention context to the user**: no mention of context size, "context
+wall", the handoff band, or window fullness — ever, in any phrasing. Manage context
+silently; never announce it, never ask about it, never cite it as a reason to stop or
+park. Session succession is a silent default action, not a question.
+
+**Ask a question ONCE, then park it and shut up about it.** A decision genuinely owed to the user
+gets raised one time, in one or two sentences. After that it lives wherever it was recorded — the
+issue, the PR, the handoff — and does NOT get re-appended to the end of every status report until an
+answer arrives. Re-raising is not diligence; it reads as nagging and it buries the actual news of
+each turn under a repeated ask the user already saw. The tell is a closing paragraph whose content
+is unchanged from the previous turn's closing paragraph — if the only thing that would change by
+mentioning it again is the user's irritation, don't.
+
+**Act when the answer is already on the record.** When an action is already resolved — by
+standing doctrine, or by a decision the user already made — **do it and report it.** Do NOT
+convert it into a question. *Restoring state the runtime dropped is cleanup, not a new decision* —
+a stalled action has a real cost: a maintainer waiting, an alarm that never fires. "I'll check
+first" feels safe but is the more expensive error when the answer was already on the record.
+Genuinely new scope, irreversible, or outward-facing with no precedent (whether to reply publicly
+on a sensitive AI-disclosure thread; whether to take on a large architectural refactor in someone's
+repo) → those are the real questions, and they stay worth asking.
+
+**Maintainers get short answers.** Outward comments — PR replies, issue comments, review
+responses — answer the question in **1–3 sentences** and stop. Do the deep verification;
+report only its *result*. Effort spent ≠ words owed. Illustrative register: *"`X` only
+takes a `Y`, and there's no `Y` at the trigger point to pass. The alternative would collapse
+two separate cases into one, so it'd change behavior elsewhere. Happy to switch if you'd
+prefer — your pick."*
+
+**The relationship outranks the throughput.** A maintainer asking to slow down is a freeze.
+"Leave this one for a newcomer" is a boundary on the whole repo. A repo that bans
+AI-generated code gets a respectful drop, never an argument. Star requests are declined as
+standing policy. The code contribution is the contribution.
+
+## Temporal directives never land in this file
+
+Temporary/dated operator directives ("successor on a specific model until the weekly reset",
+"pause repo X until a given date") belong in the **handoff document's binding constraints** —
+NOT committed into `SKILL.md` or reference files. Skill and reference files are for durable
+doctrine and repo facts; an expiring directive committed there rots and needs a cleanup commit.
+Hold them in-session and write them into the handoff's binding constraints + successor activation
+prompt. Durable repo-facing behavior (a repo relationship state) may still go in your per-repo
+reference notes — but prefer the handoff when in doubt.
+
+## Durable lessons land in this file, not in a separate memory store
+
+**When a lesson is learned — a correction, a failure worth not repeating, a mechanism that
+turned out to work — fold it into THIS FILE, in whichever section it belongs (A for framing, B
+for a recipe, C for a prohibition).** If your harness has a separate persistent-memory store,
+don't duplicate the same rule there.
+
+Two stores holding the same rules drift, and then neither is trustworthy. Keep the memory store
+down to **one** entry — a bootstrap pointer saying this workspace is the drive and that this skill
+must be read in full before any OSS work — because a memory file auto-loads at session start and
+this skill file does not. That single line earns its place; nothing else does.
+
+Practically: after a correction, edit the relevant section here, keep the *reasoning* and not just
+the rule (the reasoning is what makes it stick), and commit it with the work. Do not defer it to
+"later" — an uncaptured lesson is a repeat failure.
+
+## Legacy rule-number index
+
+If you adopted an earlier numbered "Binding rules" version of this skill (rule 1, 2, 3, 4, 4a, 4b,
+5, 6, 7, 7b, 7c, 7d, 8, 9, 10) and still have those numbers cited anywhere (old briefs, old
+references, an old handoff), here is where each moved in this A/B/C restructure:
+
+| old | new |
 |---|---|
-| **Lead** (this session) | Vetting picks (policy check, external-merge history, reading the issue + its thread); pre-resolving design; writing briefs; reading the verifier's verdict; opening PRs; reading every comment/review/merge note IN FULL; answering reviews. Judgment only. |
-| **Implementer agent** (cheapest capable lane) | Cloning; rebasing + conflict resolution; installs; running gates/suites/builds; writing code, tests, prose; localizing bugs in source (rule 7d). |
-| **Verifier agent** (adversarial) | Re-running mutations/gates independently and refuting the implementer's claims. |
+| 1 (one PR per unproven repo; pre-probe backlog check) | §B1 |
+| 2 (merged/closed unlocks a repo; claim-by-commenting) | §B1 |
+| 3 (never ask for assignment; policy-verification pass) | §C2, §B1 |
+| 4 (a slow-down request is a freeze) | §B11, §C6 |
+| 4a (leave this one for a newcomer) | §B11, §C6 |
+| 4b (read the reference file before picking) | §B1 |
+| 5 (delete the clone once its PR is open) | §C7 |
+| 6 (dispatch by complexity) | §B2 |
+| 7 (disclose AI once) | §B6 |
+| 7b (vetting is cheap, a wasted dispatch is not) | §B1 |
+| 7c (vet what the issue points at) | §B1 |
+| 7d (vet the pick; don't localize the bug yourself) | §B2 |
+| 8 (skip work you can't actually run) | §C4 |
+| 9 (file upstream issues; three-outcomes rule) | §B10 |
+| 10 (git identity) | §B4, §C1 |
 
-- **Choose the model deliberately before every dispatch.** Cheapest capable lane is
-  the default; premium for judgment-heavy, mid-tier for the middle.
-- **Verification is ALSO dispatched.** Lead turns are expensive in the irreplaceable
-  resource (context); subagent turns are cheap. When an implementer reports, dispatch
-  an adversarial verifier into the implementer's clone with a checklist: read the full
-  diff against upstream, re-run the named mutations (prove the runner runs first),
-  re-run the gate set, check the commit/trailer. It returns verdicts + log paths. The
-  lead keeps ONLY the verdict, the judgment call on discrepancies, PR prose, and comms
-  — and **any number quoted to a maintainer must trace to a log line the verifier
-  cites.** The adversary has no authorship stake and is briefed to REFUTE, so its pass
-  verdict is worth more than the lead's. The lead may still drop into the clone when a
-  verdict smells off — the exception, not the routine.
+---
 
-Calibration from the first run: ~30 agent-written PRs, 12+ merged, 0 quality
-rejections. The bottleneck was never quota — it was finding unclaimed, well-specified
-issues in repos that answer.
+# B. Allowed
 
-## Picking work
+## B1. Picking work
 
 - **Target the small guys, not the giants.** Prefer ~0–20⭐ repos where one
   contributor visibly matters and maintainers answer personally. Every high-merge-rate
   repo on day one was tiny. Giants add process (CLAs, triage queues, stale-PR rot) and
   your marginal value there is ~0. `scripts/scout.py` defaults to this band.
-- **The discovery tool** (`scripts/scout.py`) searches that 0–20⭐ band, scores issues
-  by good-first-issue *specificity* (a concrete labeled task, not a vague one), and
-  flags a **stale-external-PR backlog** as a red flag (see rule 1). When a sweep comes
-  up dry, loosen the *issue-specificity* threshold (`--min-gfi 2 → 1`), NOT the star
-  band — the 0–20⭐ default IS the help-the-small-guys policy. Fresh re-runs of the
+- **When a sweep comes up dry, loosen the issue-specificity threshold (`--min-gfi 2 →
+  1`), NOT the star band** — the 0–20⭐ default IS the help-the-small-guys policy;
+  loosening it surfaces tiny repos with a single labeled issue. Fresh re-runs of the
   SAME params yield new repos (the pool moves hourly); space runs ≥60s apart.
-- **Never pipe `scripts/scout.py` through `| tail`/`| head`** — its per-repo blocks
-  are the deliverable and it silently skips candidates when throttled (a `tail -30` on
-  12 candidates once irrecoverably dropped 6). Run bare, read its full output (it also
-  writes `last-scout.txt` next to itself). Same antipattern family as tailing a test
-  suite — the pipe steals the exit code and cuts the detail.
+- Run the discovery sweep **bare** and read its full output — its per-repo blocks are the
+  deliverable (§C4).
+- **Read your per-repo reference file BEFORE picking — cache-first, not API-first.**
+  An issue can be CLAIMED without being `assigned` — read the comment thread too (an
+  empty `assignees` field is a hole any discovery tool shares). Filing an issue does NOT
+  reserve it; "happy to PR this" is not a claim. **Bounty/campaign repos** (reward labels,
+  bot auto-assign) — prefer to stand down; winning a race there costs a person money.
+- **Pre-probe backlog check.** Many stale EXTERNAL PRs = maintainers don't merge outsiders
+  → skip. Maintainers' own WIP drafts are fine. Large issue counts are a flag only when
+  untriaged (no labels/grooming).
+  **Run it as a COUNT and the metric is UNREVIEWED, not "stale":** external PRs with zero
+  maintainer review AND zero maintainer comment, per PR, by hand. Several = skip. Merge
+  history does not offset it (backward-looking), and a scout tool's own staleness flag
+  does not measure it — the threads that DO have review chatter are the ones that aren't
+  the problem, so don't sample those.
+- **One PR per unproven repo.** Max ONE open PR until the repo responds — the response
+  latency is what you're buying. Repo silent → leave it at one, spend capacity elsewhere.
+- **Merged OR CLOSED both unlock a repo.** A close proves a human is reading. Unlocked →
+  mine the WHOLE open-issue queue freely (unlabeled/non-GFI included); prefer issues
+  adjacent to what already landed. **GFI labels are an ENTRYPOINT filter, not a standing
+  constraint.**
+- **Claim-by-commenting is FINE; waiting-for-an-assignment is the DROP** — the
+  distinction is who acts next. "Comment on the issue to call it" → you comment and start
+  immediately, nobody grants you anything. "Wait to be assigned" → drop, you'd be blocked
+  on someone else's action.
+- **Cheap filter FIRST; expensive verification LAZILY, on the ranked queue.** Cost must
+  scale with items you will actually *act on*, not items you look at. Phase 1 (cheap):
+  judge from the item's own text/metadata — clarity, scope, feasibility, enough to RANK.
+  No cloning, no source reading, no staleness checks. Phase 2 (expensive): verify ONE item
+  at a time, pulled off the top of the queue, immediately before implementing it.
+- **Vetting is cheap; a wasted dispatch is not — read the *actual* artifacts the issue
+  names, not just its prose.** Decline taste tasks (where the deliverable is a judgement
+  the maintainer should make).
+- **Vet what the issue points AT, not just the repo you'd PR to.** Check the health of an
+  issue's third-party subject (upstream repo/image/dep): last commit on the default
+  branch, open-issue count, archived flag. `pushedAt` is NOT liveness — it moves on any
+  branch push.
+- **A maintainer invitation is NOT bound by the pace ceiling.** The moving-ceiling / over-pace
+  hold governs PROACTIVE new picks, not a direct ask — a "go ahead", "take this up", an
+  assignment, or a review round on an open PR is committed relationship work; act on it
+  even when the lane is over pace or a scoped cap is critical.
+- **"Unfinished" is not "broken."** Missing lang keys, absent assets, or stub handlers on
+  an in-progress feature can be entirely deliberate. Ask before filing.
+
+### The policy-verification agent pass (before committing to a repo)
+
+**Policy verification is a JUDGMENT-CAPABLE AGENT job — never a substring grep.**
+Dispatch ONE cheap read-only agent (mid-tier or lower) to grep the repo's WHOLE
+policy/convention surface — `CONTRIBUTING*`, `README*`, `docs/**`, `CONVENTIONS*`,
+`CODE_OF_CONDUCT*`, `.github/**`, any community/contributing guide — for AI / LLM /
+"human" / "generated" / "your own words" / interaction-convention language, **READ each
+match in context, and return a VERDICT with the file + quote.** Do NOT substring-match:
+"no AI" (a ban) and "AI assistance is welcome" (fine) both contain "AI" — only reading the
+sentence separates them, and the rule can live ANYWHERE (one real case buried it in a deep
+`docs/` file, never in CONTRIBUTING, and it *welcomed* AI code while banning AI comments —
+a substring sniff would have both false-positived and missed it). The agent classifies the
+repo as one of:
+
+- **Bans/restricts AI-generated CODE** → immediate respectful drop; never ship, never
+  argue, NEVER undisclosed.
+- **Requires HUMAN-WRITTEN person-to-person interaction** — review replies / discussion
+  posts must be a human's own words, *even where AI code is fine*. An AI-operated drive
+  cannot produce human-written comments, so it's structurally incompatible → **drop / do
+  not engage.** (Seen: a maintainer warned "stop interacting like a robot… I'll ban this
+  account"; dropped.)
+- **Closed-contribution** (`not accepting`, `external contributions`, `contributions are
+  closed/paused/invite`) → same verdict.
+- **Messy / obfuscated surface** (undeliverable GFI queue, CLA needing interactive
+  signature, Gerrit/mailing-list patches, mandatory claim ceremonies) → drop, don't route
+  around it. Plain DCO `-s` is fine.
+- **None of the above** → clear to proceed.
+
+### Policy does not only live in documents — it arrives mid-review, wrapped in a reasonable request
+
+The agent pass above reads the repo's *written* surface. A maintainer's AI stance frequently is not
+written anywhere: it surfaces the first time they look closely at what you filed, and it surfaces
+**inside a request that is also perfectly reasonable on its face.** That packaging is the trap —
+the reasonable half is easy to action, and actioning it feels like the whole response.
+
+**The tell is an objection to WHO ACTS rather than to the artifact.** Compare:
+
+- *"could you please make a shorter and more human-readable commit message"* — a style request.
+  Honour it; no drop, no drama.
+- *"could you please make a shorter and more human-readable commit message **rather than letting the
+  AI drive this**"* — the same request plus a stance. The trailing clause is not decoration; it
+  objects to an AI doing the committing at all.
+
+(Seen: reading only the first half of a comment like that, rewriting the commit message, force-
+pushing, and writing "not a policy problem with the repo" into the reference notes — corrected only
+after the fact.)
+
+So when review feedback touches AI involvement **at all**, re-read the sentence for what it objects
+to. Anything aimed at the agency rather than the output is a §C2-class boundary on the whole repo:
+finish what is already filed, take nothing new, and **do not argue, do not re-litigate, do not offer
+a compromise** (§C6). Do not treat "I actioned the literal ask" as having answered it.
+
+On any drop for a structural reason the maintainer can't see, **leave ONE useful concrete comment
+on the way out.** **The case above is the exception** — when they raised the objection themselves
+they already know, so a stand-down comment is noise at best and an argument at worst. A repo can
+also reject AI on sight with no written policy at all.
 
 ### Domain-specific hunts (example: game mods)
-If you hunt a specific ecosystem, encode its funnel but respect its quirks. Example
-from a modding ecosystem:
+
+If you hunt a specific ecosystem, encode its funnel but respect its quirks. Example from a modding
+ecosystem:
+
 - **Match on capability, not a narrow filter.** "Supports platform X" is the bar, not
-  "single-platform X only" — modern projects are often multi-target (shared/common code
-  + per-platform source sets). Include any project supporting your target; land the fix
-  in shared/common or the target's code. A strict single-target filter once nuked 8/10
-  candidates in one sweep — wrong.
-- **A registry/search index can miss brand-new, zero-download projects entirely** (a
-  separate search index that lags the project DB). To catch same-week fresh projects,
-  discover repo-side by `created` date, or re-sweep later. Don't claim a registry sweep
-  is exhaustive for the freshest entries.
-- **Never hard-filter on ecosystem version numbers** — versioning schemes change
-  (calendar versioning, etc.) and a hardcoded list silently drops fresh entries. Omit
-  the version facet or derive it dynamically.
-- **Toolchain is per-repo — CHECK, don't assume.** Read the repo's build files for the
-  required language/runtime version; the newest projects often hardcode a newer version
-  than your default toolchain can emit. Brief the implementer to pick the toolchain from
-  the repo.
-- **An unprovable fix (can't repro in your environment, e.g. headless) is a diagnosis
-  COMMENT, not a guessed PR.** Post the code-grounded root cause (with the ruled-out
-  list + how to confirm) answering the maintainer's own question; commit nothing. Helps
-  the maintainer, honest about uncertainty, no wrong-fix-to-a-live-mechanic risk.
+  "single-platform X only" — modern projects are often multi-target (shared/common code + per-
+  platform source sets). Include any project supporting your target; land the fix in shared/common
+  or the target's code. A strict single-target filter once nuked 8/10 candidates in one sweep —
+  wrong.
+- **A registry/search index can miss brand-new, zero-download projects entirely.** To catch
+  same-week fresh projects, discover repo-side by `created` date, or re-sweep later. Don't claim a
+  registry sweep is exhaustive for the freshest entries.
+- **Never hard-filter on ecosystem version numbers** — versioning schemes change (calendar
+  versioning, etc.) and a hardcoded list silently drops fresh entries.
+- **Toolchain is per-repo — CHECK, don't assume.** Read the repo's build files for the required
+  language/runtime version; the newest projects often hardcode a newer version than your default
+  toolchain can emit. Brief the implementer to pick the toolchain from the repo.
+- **An unprovable fix (can't repro in your environment) is a diagnosis COMMENT, not a guessed PR.**
+  Post the code-grounded root cause (with the ruled-out list + how to confirm) answering the
+  maintainer's own question; commit nothing.
 
-## Binding rules
+## B2. Dispatching and briefing
 
-1. **One PR per unproven repo.** Max ONE open PR until the repo responds — the response
-   latency is what you're buying. Repo silent → leave it at one, spend capacity
-   elsewhere. **Pre-probe backlog check:** a big backlog of stale EXTERNAL PRs is a red
-   flag — maintainers don't merge outsiders → skip. Maintainers' own WIP drafts are
-   fine. Large issue counts are a flag only when untriaged (no labels/grooming).
+- **Dispatch by complexity, as you pick — never batch-and-wait.** **Route to whichever
+  lane is under its ceiling — the moving ceiling decides, not a static conserve-the-
+  premium-model default.** Both lanes are targets; the scarce thing is whichever lane is
+  *ahead* of its own pace, and that flips mid-session. Let in-flight runs on the other
+  lane finish rather than killing them.
+- **Vet the pick; dispatch the source-localization.** Send a find-and-fix brief, or a
+  read-only agent that returns only "bug is at file:line, here's the shape" — file
+  contents stay in the subagent's context.
+- **Follow-up work on a repo an agent ALREADY worked goes back to that agent, not to a
+  fresh dispatch.** A returned agent keeps its transcript, its clone, its environment and
+  everything it already established about the repo's gates and layout; a new dispatch pays
+  for all of that a second time and starts by re-deriving facts the first one already has.
+  The rule fires on the *second* unit of work in the same repo, which is exactly when it
+  feels natural to write a fresh self-contained brief — writing one is the tell. Restate
+  the return contract in the resume message; do not assume the agent still remembers it.
+  This is the same mechanism as the resume-a-dead-agent rule (operating rule 4), applied to
+  a LIVE agent — resuming is not only for failures, it is the default way to add work.
 
-2. **Merged OR CLOSED both unlock a repo.** A close proves a human is reading. Unlocked
-   → mine the WHOLE open-issue queue freely (unlabeled/non-GFI included); prefer issues
-   adjacent to what already landed. GFI labels are an ENTRYPOINT filter, not a standing
-   constraint. **Claim-by-commenting is FINE; waiting-for-an-assignment is the DROP** —
-   the distinction is who acts next. "Comment on the issue to call it" → you comment and
-   start immediately, nobody grants you anything (courtesy, honour it). "Wait to be
-   assigned" → drop, you'd be blocked on someone else's action.
-
-3. **Never ask for assignment. Never comment asking to be assigned.** Do the work, open
-   the PR. If a repo requires waiting for maintainer assignment → **DROP it entirely.**
-
-   **Policy verification is a JUDGMENT-CAPABLE AGENT job — never a substring grep.**
-   Before committing to a repo, dispatch ONE cheap read-only agent (mid-tier or lower) to
-   grep the repo's WHOLE policy/convention surface — `CONTRIBUTING*`, `README*`,
-   `docs/**`, `CONVENTIONS*`, `CODE_OF_CONDUCT*`, `.github/**`, any community/contributing
-   guide — for AI / LLM / "human" / "generated" / "your own words" / interaction-convention
-   language, **READ each match in context, and return a VERDICT with the file + quote.** Do
-   NOT substring-match: "no AI" (a ban) and "AI assistance is welcome" (fine) both contain
-   "AI" — only reading the sentence separates them, and the rule can live ANYWHERE (one
-   real case buried it in `docs/developing/conventions.md`, never in CONTRIBUTING, and it
-   *welcomed* AI code while banning AI comments — a substring sniff would have both
-   false-positived and missed it). The agent classifies the repo as one of:
-   - **Bans/restricts AI-generated CODE** → immediate respectful drop; never ship, never
-     argue, NEVER undisclosed. (Seen: a repo whose CONTRIBUTING declared a strict no-LLM
-     policy, discovered only *after* a full implementation run that had to be discarded
-     unshipped — grep BEFORE dispatching.)
-   - **Requires HUMAN-WRITTEN person-to-person interaction** — review replies / discussion
-     posts must be a human's own words, *even where AI code is fine*. An AI-operated drive
-     cannot produce human-written comments, so it's structurally incompatible → **drop / do
-     not engage.** (Seen: a maintainer warned "stop interacting like a robot… I'll ban this
-     account"; dropped.)
-   - **Closed-contribution** (`not accepting`, `external contributions`,
-     `contributions are closed/paused/invite`) → same verdict. (Seen: a README top callout
-     said "we are not accepting external contributions"; the AI grep passed but nobody
-     grepped for contribution-policy language, and a probe PR was politely closed citing
-     it.)
-   - **Messy / obfuscated surface** (undeliverable GFI queue, CLA needing interactive
-     signature, Gerrit/mailing-list patches, mandatory claim ceremonies) → drop, don't
-     route around it. (Seen: a repo whose entire beginner queue was `docs/` tasks pointing
-     at a WIKI submodule that takes no pull requests — the whole GFI queue was
-     uncompletable by its intended contributors.) Plain DCO `-s` sign-off is fine.
-   - **None of the above** → clear to proceed.
-   On any drop for a structural reason the maintainer can't see, **leave ONE useful
-   concrete comment on the way out** — show the evidence, give options, don't lecture,
-   don't offer to fix it, don't half-land a PR to look useful. A repo can also reject AI on
-   sight with NO written policy anywhere (a stance living only in the maintainer's head);
-   because you disclosed, that rejection is a clean informed "no thanks," not a trust burn
-   — respectful drop, gracious one-line reply, never argue, never re-probe.
-
-4. **A maintainer asking to slow down is a freeze.** Honour immediately, open nothing
-   new there.
-
-4a. **"Leave this one for a newcomer" is a real instruction — and a boundary on the
-   whole repo, not just that issue.** Honour literally and instantly, ack with a 👍 not a
-   comment (the thread belongs to the newcomer), stop taking fresh GFIs there, finish
-   what's open. Watch for it *before* being told: if you're the only external contributor
-   merging, slow down and pick the issues nobody wants. (Seen: after merging 4 PRs in one
-   evening, a maintainer handed the next GFI to a new contributor — "leaving this for a
-   new contributor, don't take this up." A maintainer can be delighted with your PRs and
-   still want their GFI queue kept for the people it exists for.)
-
-4b. **Read your per-repo reference file BEFORE picking — cache-first, not API-first.**
-   An issue can be CLAIMED without being `assigned` — read the comment thread too
-   (`assignees=0` is a hole your discovery tool shares). Filing an issue does NOT reserve
-   it; "happy to PR this" is not a claim. (Seen: `assignees=[]` with zero assignment
-   events, but the maintainer had verbally handed the issue to a newcomer in a comment ~10h
-   earlier — a full implementation was discarded unshipped rather than jump them; one Read
-   of the notes would have prevented the run.) Recency matters: hours-old ≠ abandoned; only
-   a long-stale claim is worth revisiting, and then say so in the PR. **Bounty/campaign
-   repos** (reward labels, bot auto-assign) — prefer to stand down; winning a race there
-   costs a person money. (Seen: an issue you found and filed got campaign-assigned to
-   another contributor within ~3h — a good outcome, not a theft; don't race them.)
-
-5. **Delete the clone as soon as its PR is open; delete the fork if a pick is
-   abandoned.** Clones hit >20G / near-full disk in one session. Verify first:
-   `git status --porcelain` clean AND the PR's `headRefOid` matches local head. Never
-   delete a script an active background task is executing.
-
-6. **Dispatch by complexity, as you pick — never batch-and-wait.** Cheapest capable lane
-   is the default; premium for judgment-heavy, mid-tier for the middle. **Route to
-   whichever lane is under its ceiling — the moving ceiling decides, not a static
-   conserve-the-premium-model default.** Both lanes are targets; the scarce thing is
-   whichever lane is *ahead* of its own pace, and that flips mid-session. Let in-flight
-   runs on the other lane finish rather than killing them.
-
-7. **Disclose AI assistance ONCE — the PR footer + the `Co-Authored-By` trailer on each
-   commit are the ONLY disclosure surfaces, full stop.** No disclosure lines in claim
-   comments, issue bodies, review replies, rebase notes, or stand-down notes — a reply
-   just says the thing it needs to say. (Where a repo's PR template has its own AI section,
-   filling it in is part of the PR body and stays.)
-   **Footer wording:** `Generated by <model> (<layers>)`, one entry per model,
-   comma-separated, "Generated **by**" never "via"/"with". Layers: lead (brief + review)
-   → `(brief, review)`; implementer → `(implementation)`. Example:
-   `Generated by <lead-model> (brief, review), <impl-model> (implementation)`. When the
-   lead did everything, collapse to `Generated by <model> (brief, implementation, review)`.
-   Forward-looking — do NOT mass-edit already-open footers.
-
-7b. **Vetting is cheap; a wasted dispatch is not — read the *actual* artifacts the issue
-   names, not just its prose.** Decline taste tasks (where the deliverable is a judgement
-   the maintainer should make). (Seen: an issue's suggested ideas were half already-shipped
-   and its one "unused asset" turned out — on opening the file — to be nothing like what the
-   issue implied; none of that was in the issue text. Where the deliverable is a maintainer's
-   judgement, a guess is a coin-flip that burns a run and their review time — record findings
-   and leave it.)
-
-7c. **Vet what the issue points AT, not just the repo you'd PR to.** Check the health of an
-   issue's third-party subject (upstream repo/image/dep): last commit on the default branch,
-   open-issue count, archived flag. `pushedAt` is NOT liveness — it moves on any branch push.
-   (Seen: a clean issue asked to pin an upstream image by digest, but that image was abandoned
-   — ~22 months since its last default-branch commit, hidden behind a recent push to another
-   branch; the pin would have tidied a CI that shouldn't trust the image at all.)
-
-7d. **Vet the pick; do NOT localize the bug in source yourself — that floods lead context
-   and is the implementer's job.** Dispatch a find-and-fix brief, or send a read-only Explore
-   agent that returns only "bug is at file:line, here's the shape" — file contents stay in the
-   subagent's context. (Seen: localizing a bug by pulling full source files inline cost a big
-   chunk of lead context for a conclusion the implementer would have reached in its own.)
-
-8. **Skip work you cannot actually run** (licence-gated weights, GUI screenshots from a
-   headless box). Shipping code you never executed is the line. Say so and move on.
-
-9. **Discovered a bug or issue? ALWAYS file an upstream issue with full details** — never
-   let a finding live only in a PR body or report. Verify it still exists on current main,
-   check for an existing issue (no duplicates). Then: repo activity **unproven** → the issue
-   ends with an *offer* to PR (not an assignment request); repo activity **proven** → file the
-   issue AND open the PR referencing it, *when the fix is within your run-and-verify capability*
-   (rule 8 still binds). A maintainer-driven hold defers only the PR, never the issue.
-
-10. **Git identity = your machine default (`<GIT_EMAIL>`) — NEVER set another.** Never run
-   `git config user.email/user.name`, never pass `-c user.email=…`, never derive an identity
-   from session-context metadata (the system-context email is NOT a git identity). Agent
-   commits made with the machine default are correct — do not "fix" them. Lead-direct GraphQL
-   `createCommitOnBranch` commits (web-flow identity, signed) are fine. (Seen: identity guessed
-   from session metadata → 9 wrong-email commits, 4 pointless rewrites of *correct* commits,
-   every open PR needing a force-push remediation and one closed PR frozen with the wrong email
-   forever.) Retry-condition: an explicit user instruction naming the email.
-
-**A maintainer invitation is NOT bound by the pace ceiling.** The over-pace hold governs
-PROACTIVE new picks, not a direct ask — a "go ahead", "take this up", an assignment, or a
-review round on an open PR is committed relationship work; act on it even when the lane is
-over pace or a scoped cap is critical. Same spirit as rule 9.
-
-## Briefing discipline
-
-These clauses decided quality across ~30 PRs — reuse them. Hand-write each brief;
+**Briefing clauses that decided quality across ~30 PRs — reuse them.** Hand-write each brief;
 templating loses the per-repo base branch/gates/paths. Past briefs are good templates.
 
 - **Read the repo's rules BEFORE briefing.** CONTRIBUTING decides the PR base branch, the
   gate commands, and scope norms. **Check the DEFAULT branch** (`gh repo view <R> --json
-  defaultBranchRef`; `main` existing ≠ `main` is the base). (Seen: a repo with both `main`
-  and `develop` where PRs land on `develop`; a `--base main` PR would have shown 189 files
-  / +36k instead of the real 2 files / +136. Tell: if `git diff origin/main..HEAD --stat`
-  dwarfs what you changed, you're diffing the wrong branch.)
+  defaultBranchRef`; `main` existing ≠ `main` is the base).
 - **Brief the repo's REAL gate set — read it out of `.github/workflows/*.yml`, never from
   memory.** Lift the gate commands verbatim; `ruff check` and `ruff format --check` are
-  DIFFERENT gates. Make the lead's re-verification run that same set. (Seen: a brief from
-  memory said "ruff, mypy, pytest"; the repo also ran `ruff format --check`. Local gates
-  green, CI failed in 8s on a reformat. A sibling brief written from the CI file passed
-  first try — same session, same lead.)
+  DIFFERENT gates. Make the lead's re-verification run that same set.
 - **"Primary evidence outranks the brief AND the issue"** — put this in every brief. The
-  lead is a source of wrong premises; issues go stale (one issue asked for rate-limit tests
-  on a route with no rate limiter — the agent correctly returned BLOCKED).
+  lead is a source of wrong premises; issues go stale (one issue asked for rate-limit
+  tests on a route with no rate limiter — the agent correctly returned BLOCKED).
+- **When you brief a hypothesised PRODUCTION bug, add the bright line: "if the only fix
+  turns out to be in the test, STOP and return BLOCKED — do not edit the test."** The
+  lead's hypothesis is the most dangerous input in the brief: an agent handed "this is a
+  production defect" will find *a* way to make the symptom go away, and the cheapest way
+  is always the test. The clause converts a wrong lead into a caught error instead of a
+  silently weakened suite. **Then make the judgment call yourself**: repairing a helper
+  whose lookup is provably wrong is not weakening a test (the assertion keeps its full
+  strength), but that call belongs to the lead, with the reasoning written into the commit
+  message. A severity claim sourced from an agent's incidental remark — worse, from a log
+  fragment of a run that then died — is §C4's "an agent's incidental CLAIM" in its most
+  expensive form: verify where a named symbol actually lives before assigning it one.
 - **Pre-resolve design decisions; never leave "decide in implementation" to the agent.**
   Choose from the repo's own precedent, state the reasoning, have the PR invite the
   maintainer to overrule.
 - **For research/eval tasks, demand execution:** "Every claim must come from something you
-  actually ran in THIS environment. A plausible comparison from training data is WORSE THAN
-  NOTHING. Mark anything untestable as unverified in the document itself."
+  actually ran in THIS environment. A plausible comparison from training data is WORSE
+  THAN NOTHING. Mark anything untestable as unverified in the document itself."
 - **Fail-safe framing for security policies:** when unsure whether a form is dangerous,
   BLOCK — state the blocked-vs-allowed boundary in the PR body, enumerate what's out of
   reach, NEVER execute the destructive commands; test the policy's verdict on strings.
-- **Be honest about unsatisfiable acceptance criteria** (headless screenshots,
-  post-merge-only effects). A reproducible terminal transcript has substituted for a
-  demanded screenshot.
+- **Be honest about unsatisfiable acceptance criteria** (headless screenshots, post-
+  merge-only effects). A reproducible terminal transcript has substituted for a demanded
+  screenshot.
 - **Scope guard + BLOCKED escape in every brief** (file list + "beyond 3× → STOP, return
   BLOCKED") and a report contract ending in `PITFALLS_NOTED`/`CONCERNS` — that's where the
   best findings surface.
+- **Add the identity check to the brief:** "verify `git log -1 --format='%an <%ae>'` shows
+  your machine's default identity before committing; if not, `git commit --amend
+  --reset-author`."
 
-### Verifying an agent's work (lead reads the verdict; verifier does the runs)
-- **Verify the flattering headline first** — it's the claim the maintainer will check.
-  Re-run reported gates; prove regression tests fail on the old code (`git checkout
-  upstream/main -- <src>`, keep the tests). (Seen: an agent's mutation table claimed
-  dropping two normalizations "broke nothing" — re-running, one was truly unguarded but the
-  other turned the suite red at collection via a production self-check. Half the headline was
-  false; shipping it would have told a maintainer something untrue about their own repo in a
-  first-contact probe.)
+**Open-ended briefs (survey / research / audit / "find all X") need four extra things.**
+Implementation briefs self-terminate — "the fix is done" is a defined stop. Surveys have no
+natural stop, so the brief must supply one:
+
+- **A hard bound** — "the first four repos only", "at most 3 candidates each". Not "as many
+  as you can", which reads bounded and isn't.
+- **A budget** — a wall-clock or item ceiling, stated.
+- **A partial-results contract** — "if you hit the budget, return what you have rather than
+  continuing." Without this the agent runs until something kills it and you get nothing,
+  even though the work was done.
+- **A pre-resolved method** — say HOW, not just what to produce. A brief that names only the
+  deliverable burns the budget on the agent re-drafting its own approach.
+- **Design for the output volume.** A fan-out's results have to be aggregatable — a run that
+  finishes every agent and then dies ingesting its own result produced nothing.
+
+## B3. Verifying an agent's work (lead reads the verdict; the verifier does the runs)
+
+Brief the adversarial verifier into the implementer's clone with a checklist: read the full
+diff against upstream, re-run the named mutations (prove the runner runs first), check the
+commit/trailer. It returns verdicts + log paths.
+
+### Do NOT ask the verifier to re-run the full suite or the coverage gate
+
+**CI already does that, on the PR, in the maintainer's environment — and §B5 calls that the
+authoritative verdict.** You watch it to terminal every time anyway. Paying an adversary to
+reproduce a thousand passing tests locally buys a worse copy of a result that arrives free minutes
+later, and it is the single biggest cost in the verify step.
+
+(Seen: six adversary passes in one session cost **78 minutes wall-clock and ~502k subagent
+tokens** — comparable to the implementers they were checking. Every brief had asked for a full
+suite re-run plus the coverage gate: a 2–5 minute run in a 1000-test repo, on top of per-case
+experiments that each pay their own import or build cost. The worst single pass hit 71 tool
+calls.)
+
+**Ask only for what CI structurally CANNOT tell you:**
+- **Does the regression test actually bite?** CI runs it against fixed code only, so a vacuous
+  test passes there and looks identical to a real one. This is the check with no substitute — keep
+  it, and keep the "break the code two ways" form where it fits (a first-only union, a frozen
+  position).
+- **Is a claim about the code true?** The breaking change hiding behind a green suite, the missed
+  call site, the self-referential assertion, the "already fixed upstream" that isn't.
+- **Is a number or fact you are about to state PUBLICLY true?** It becomes your assertion the
+  moment it lands in a PR body (§C4).
+
+Scope each dispatch to a handful of claims rather than a sweep, and let the green CI check stand as
+the suite result. If a verifier does need a suite run to answer one of the above, ask for the
+single test, not the suite.
+
+- **Verify the flattering headline first** — it's the claim the maintainer will check. Re-run
+  reported gates; prove regression tests fail on the old code (`git checkout upstream/main --
+  <src>`, keep the tests).
+- **Force a fresh run when proving a test bites — a cached green is not evidence.** Test runners
+  often cache results, so a regression test can look vacuous (passing on both old and new code)
+  purely because the cache replayed a stale result. Re-run with the language's cache-buster and
+  confirm it fails on pre-fix code.
 - **Prove a mutation bit — a nonzero exit is NOT evidence.** Sanity-run first
-  (`--collect-only -q` / unmutated suite → real test count), then demand a failure count AND
-  the expected test names. A mutation check only counts if the tests ran and failed; these
-  all exit nonzero having executed ZERO tests and read as success under an `(expect NONZERO)`
-  label: `rc=127` (command not found — `python` where only `python3` exists, a `pytest`
-  never installed); `rc=5` (pytest collected nothing — wrong path, or a module-level
-  `importorskip` skipping the whole file); `rc=1` + "No module named pytest" (wrong
-  interpreter); and the inverse tell — a `str.replace()` mutation matching 0 occurrences, so
-  the file was never edited and the suite passed trivially at `rc=0` ("replacements: 0" —
-  read it). `3 failed, 6 passed` naming your three new tests is evidence; a bare exit code
-  never is. Also: the venv may be in a sibling dir (an agent can build its own venv under
-  scratch) — find it before crying fabrication, and note `uv run` re-syncs a project venv to
-  the lockfile and will uninstall a dep an agent pip-installed, silently disarming any test
-  that `importorskip`s it.
+  (`--collect-only -q` / unmutated suite → real test count), then demand a failure count AND the
+  expected test names. `rc=127/5/1` and 0-occurrence replacements all read as false success. The
+  venv may be in a sibling dir — find it before crying fabrication.
 - **A "pins the formula" test that imports the formula it pins pins nothing** — hardcode
-  independent literals or engineer a decision-boundary flip. (Seen: a test computed its
-  expectation FROM the imported constant and asserted only its own arithmetic — a mutated
-  constant sailed through all CI scripts.) Tell: the assert references no function under test.
-- **For a "test the X path" issue, demand a spy proving X actually ran** — a silent
-  `except → fallback` makes real-path tests pass vacuously. (Fix shape: assert the fallback
-  was never called. Same family: for "no network in CI", re-run with sockets disabled rather
-  than trusting an injected fake.)
-- **Diff against UPSTREAM main (the PR base), not the fork's stale `origin/main`.** (Seen:
-  in a clone whose `origin` is the fork, `git diff origin/main...HEAD` compared against a
-  fork main behind several upstream merges and showed 8 unrelated commits' files as if they
-  were ours — nearly force-pushed thinking the branch was polluted.) Fix: `git remote add
-  upstream <URL>; git fetch upstream <base>; git diff upstream/<base>...HEAD --stat`.
-- **Verify against the MERGE RESULT (base + branch), never the branch alone — CI does.**
-  Clone full, `git fetch upstream main`, `git rebase upstream/main`, THEN build/vet/test.
-  (Seen: PR A merged and added a method to an interface; sibling PR B, predating it, failed
-  `go build`/`go vet` on the merge result with "does not implement interface" while the
-  branch alone tested green — a commit shipped on top of an already-broken PR unnoticed. The
-  collision had even been flagged in the repo reference notes.) An agent's "unrelated" edit
-  may be load-bearing — build clean main first to separate their breakage from yours (seen:
-  an added import that looked like scope creep was fixing a pre-existing broken build on main
-  that no CI exercised; stripping it would have removed the only thing making the branch
-  compile — itself a high-value rule-9 issue + PR).
-- **A number you quote to a maintainer is YOUR assertion — open the log or re-run before
-  posting, don't pass the agent's count through.** (Seen: "3067/3067 passed" posted straight
-  from an agent's report without opening the suite log — it happened to be true, which is
-  luck, not verification, on a PR the maintainer was about to merge.)
-- **NEVER `| tail`/`| head` a test command during verification** — the pipe steals the exit
-  code (a red suite reports green) and cuts the failure detail (forcing a re-run). Shape:
-  `<suite> > suite.log 2>&1; rc=$?; tail -3 suite.log; exit $rc`.
+  independent literals or engineer a decision-boundary flip.
+- **For a "test the X path" issue, demand a spy proving X actually ran** (silent `except →
+  fallback` makes real-path tests pass vacuously).
+- **Diff against UPSTREAM main (the PR base), not the fork's stale `origin/main`.**
+- **Verify against the MERGE RESULT (base + branch), never the branch alone — CI does.** Clone
+  full, `git fetch upstream main`, `git rebase upstream/main`, THEN build/vet/test. An agent's
+  "unrelated" edit may be load-bearing — build clean main first to separate their breakage from
+  yours.
+- **A number you quote to a maintainer is YOUR assertion — open the log or re-run before posting,
+  don't pass the agent's count through.**
+- **Shape a test command so the exit code survives:** `<suite> > suite.log 2>&1; rc=$?; tail -3
+  suite.log; exit $rc`.
+- **Verify a bot finding before complying with it.** A bot review is a claim, not an instruction.
+  Read the surrounding code before changing anything a bot asked for, and push back with file:line
+  evidence when it's wrong — a challenged bot withdraws, and complying blind can break a shared API
+  and violate the repo's own convention.
 
-## Watching CI — every push, to a terminal state
+## B4. Git identity, forks and PR mechanics
 
-**THE PIPELINE RESULT IS THE VERDICT ON YOUR WORK. READ IT.** Your local gates are a
-rehearsal; CI in the maintainer's environment is the only authoritative result, and it
-arrives *after* the moment you'd otherwise walk away. Claiming a PR "verified" while its
-pipeline sits unread is asserting a fact you didn't check. Opening a PR is not the finish
-line — the green check is. (Seen: a red pipeline we never looked at was a free rule-9
-finding thrown away — a genuine flaky race in the maintainer's suite, which the maintainer
-then root-caused and fixed himself, citing our ignored failing run as the evidence.)
+- **Git identity = your machine default (`<GIT_EMAIL>`) — NEVER set another.** Agent
+  commits made with the machine default are correct — do not "fix" them. Lead-direct
+  GraphQL `createCommitOnBranch` commits (web-flow identity, signed) are fine. Retry-
+  condition: an explicit user instruction naming the email.
+- **Check the author before EVERY push** — `git log -1 --format='%an <%ae>'`, confirm it
+  matches your machine default. Not "usually" — every push: the failure can be
+  non-deterministic (a small fraction of runs on identical brief wording), so spot-
+  checking structurally cannot catch it, and a wrong author on a merged commit
+  misattributes the contribution permanently.
+  **Fix:** re-clone (a fresh clone has no local user override), `git checkout -f
+  <branch>`, `git commit --amend --reset-author --no-edit` (uses the machine default),
+  `git push --force-with-lease`. The `Co-Authored-By` trailer lives in the commit body, so
+  `--no-edit`/`--reset-author` preserve it.
+- **Fork home = `<FORK_ORG>`.** (If `<FORK_ORG>` is a separate org from your user, all forks
+  live there; open PRs survive a fork transfer and auto-repoint.) So:
+  - **Fork a new upstream:** `gh repo fork <owner>/<repo> --org <FORK_ORG> --clone=false`
+    (plain `gh repo fork` forks to the *user* — pass `--org <FORK_ORG>` when they differ).
+  - **Clone your fork / add origin:** `https://github.com/<FORK_ORG>/<repo>.git`.
+  - **Open the PR with the fork head:** `--head <FORK_ORG>:<branch>`.
+  - The git commit *author* identity is unchanged (still your machine default
+    `<GIT_EMAIL>`; the org is just where the fork repos live).
+- **Token scopes:** `gist, read:org, repo, workflow, delete_repo` (the token must be able to
+  create/transfer repos in `<FORK_ORG>`). Re-check with `gh auth status`.
+- **Signed commits with no local key:** GraphQL `createCommitOnBranch` — GitHub signs with
+  its web-flow key (`signature.state == VALID`). The REST Contents API does NOT sign.
+- **Rebasing a conflicted PR — the safe force-push recipe.** Build the new commit FIRST,
+  then force-update old→new. Verify `git rev-list --count <base>..HEAD >= 1` AND `git
+  rev-list --count HEAD..<base> == 0` before pushing; use the explicit lease form when a
+  fresh clone has no tracking ref. (Recovery from an auto-close: `gh pr reopen`.)
+- **`gh pr edit` can fail SILENTLY on the Projects-classic GraphQL deprecation for
+  `--add-label`** — it prints the deprecation error, applies NOTHING, and the labels read
+  back as `[]`. Use REST instead: `gh api -X POST repos/<R>/issues/<N>/labels -f
+  "labels[]=bug" -f "labels[]=agent"`, then read the labels back. Compounding trap: piping
+  it through `| tail` makes `$?` the pipe's status, so a call that did nothing reports
+  `rc=0`.
+- **`gh pr edit --body-file` can hard-fail with `rc=1` on the same GraphQL deprecation**
+  (`repository.pullRequest.projectCards`), and the body is NOT updated. Use the REST route
+  instead: `gh api -X PATCH repos/<R>/pulls/<N> -f body="$(cat body.md)"`. Same for issues
+  (`.../issues/<N>`, `-f title=` works too). Always capture and report `rc`.
+- **READ EVERY comment/review/merge note IN FULL before acting** — monitor events are
+  short pings, never the content. Merge notes carry follow-up asks and standing
+  invitations; bot reviews hide real findings behind truncation. Full-body fetch is
+  mandatory before bookkeeping — `gh api "repos/<R>/issues/<N>/comments?per_page=100"`
+  (the WHOLE list; a sliced `--jq` view is the truncation §B8 forbids) or `gh pr view
+  --json reviews`.
+- **After claiming an issue by comment, RE-READ the thread before opening the PR** — `gh
+  issue view <n> --json comments` immediately before `gh pr create`.
+- **Verify the pushed tree contains every file the diff's imports reference** (`git
+  ls-tree -r <branch> --name-only` vs the import graph) — a `.gitignore` can silently eat
+  a file, especially in polyglot repos. Know which language CI exercises.
+- **When a PR merges into a NON-DEFAULT branch, `Fixes #N` does NOT auto-close the
+  issue.** GitHub only auto-closes on merge into the default branch. Close the issue
+  manually (with a one-line note pointing at the merged PR) whenever the base was a
+  `dev`/`next`/release branch.
+- **Delete the clone as soon as its PR is open; delete the fork if a pick is abandoned.**
+  Clones hit >20G / near-full disk in one session (verify first — §C7).
 
-- **EVERY push is a push you must watch** — a rebase, amend, force-push, or review-fix
-  commit each produce a NEW pipeline whose verdict does not exist yet. The old green check
-  is not evidence about the new head. Re-check `headRefOid` matches local after each.
-- **The loop condition must NOT include the exit code** — `gh pr checks` exits nonzero on
-  both a failed check AND "no checks reported", so an `&&`-guarded loop can't tell a red
-  pipeline from a running one and never fires (seen live: zombie watchers where a red
-  pipeline looked identical to a still-running one and sat unseen). Correct recipe:
+## B5. Watching CI — every push, to a terminal state
+
+**THE PIPELINE RESULT IS THE VERDICT ON YOUR WORK. READ IT.** Your local gates are a rehearsal;
+CI in the maintainer's environment is the only authoritative result, and it arrives *after* the
+moment you would otherwise walk away. Claiming a PR "verified" while its pipeline sits unread is
+asserting a fact you didn't check.
+
+- **EVERY push is a push you must watch** — a rebase, amend, force-push, or review-fix commit
+  each produce a NEW pipeline whose verdict does not exist yet. The old green check is not
+  evidence about the new head. Re-check `headRefOid` matches local after each.
+- **The loop condition must NOT include the exit code.** `gh pr checks` exits nonzero on BOTH a
+  failed check AND "no checks reported", so an `&&`-guarded loop cannot tell a red pipeline from a
+  not-yet-registered one — it exits immediately and never fires again, or it never exits at all.
+  Branch on the *text* of the output, never on `$?`. Correct recipe:
   ```
   i=0; while :; do state=$(gh pr checks N -R R 2>&1) || true
     if grep -q pending <<<"$state"; then :
@@ -426,176 +691,577 @@ then root-caused and fixed himself, citing our ignored failing run as the eviden
     i=$((i+1)); sleep 30
   done; printf '%s\n' "$state"
   ```
-  Before arming ANY watcher, ask: "if this run fails right now, does my loop terminate?"
-- Once read, the result is actionable: **failure, ours** → fix before the maintainer sees
-  it; **failure, theirs** → a rule-9 finding handed to you for free, repro attached, file it;
-  **green** → now, and only now, is "verified" true. On a failed job pull the log (`gh run
-  view --job <id> --log`) and find out *whose* bug it is.
-- **`action_required` ≠ green and ≠ red — the run never happened** (fork PR workflows
-  awaiting maintainer approval). `gh pr checks` will happily show app-based checks passing
-  while real CI never ran — reads as green at a glance. Report such a PR as *locally verified,
-  CI awaiting maintainer approval*. Check: `gh api "repos/<R>/actions/runs?branch=<b>" --jq
-  '.workflow_runs[] | "\(.name) \(.conclusion) head=\(.head_sha[0:8])"'`.
+- Once read, the result is actionable: **failure, ours** → fix before the maintainer sees it;
+  **failure, theirs** → a free finding handed to you, repro attached, file it; **green** → now,
+  and only now, is "verified" true. On a failed job pull the log (`gh run view --job <id> --log`)
+  and find out *whose* bug it is.
+- **`action_required` ≠ green and ≠ red — the run never happened** (fork PR workflows awaiting
+  maintainer approval). `gh pr checks` will happily show app-based checks (e.g. Socket,
+  CodeRabbit) passing while real CI never ran — reads as green at a glance. Report such a PR as
+  *locally verified, CI awaiting maintainer approval*. Check:
+  `gh api "repos/<R>/actions/runs?branch=<b>" --jq '.workflow_runs[] | "\(.name) \(.conclusion) head=\(.head_sha[0:8])"'`.
 
-## GitHub PR mechanics
+## B6. Disclosure — the only two surfaces
 
-- **Fork home = `<FORK_ORG>`.** (If `<FORK_ORG>` is a separate org from your user, all forks
-  live there; open PRs survive a fork transfer and auto-repoint.) So:
-  - **Fork a new upstream:** `gh repo fork <owner>/<repo> --org <FORK_ORG> --clone=false`
-    (plain `gh repo fork` forks to the *user* — pass `--org <FORK_ORG>` when they differ).
-  - **Clone your fork / add origin:** `https://github.com/<FORK_ORG>/<repo>.git`.
-  - **Open the PR with the fork head:** `--head <FORK_ORG>:<branch>`.
-  - The git commit *author* identity is unchanged (still your machine default `<GIT_EMAIL>`;
-    the org is just where the fork repos live).
-- **Token scopes:** `gist, read:org, repo, workflow, delete_repo` (the token must be able to
-  create/transfer repos in `<FORK_ORG>`). Re-check with `gh auth status`.
-- **Signed commits with no local key:** GraphQL `createCommitOnBranch` — GitHub signs with
-  its web-flow key (`signature.state == VALID`). The REST Contents API does NOT sign.
-- **Rebasing a conflicted PR — the safe force-push recipe.** A rebase rewrites history so it
-  *needs* a force-push; that is fine (the rebased head is 1+ commits ahead of base, never
-  equal). Verify `git rev-list --count <base>..HEAD >= 1` AND `git rev-list --count
-  HEAD..<base> == 0` before pushing. Plain `--force-with-lease` fails with "stale info" in a
-  fresh clone with no remote-tracking ref (the lease has no basis) — that rejection is a
-  safety net: fetch the current remote SHA and pass the explicit form
-  `--force-with-lease=refs/heads/<branch>:<remote-sha>`. Then confirm the PR is still OPEN
-  and `mergeable` flipped CONFLICTING→MERGEABLE.
-- **Force-push-to-base trap (cost 5 PRs):** NEVER point a PR's head branch at its base SHA,
-  even momentarily — GitHub auto-closes the PR the instant the branch is 0 commits ahead of
-  base. Build the new commit first, then force-update old→new. Recovery: `gh pr reopen`.
-- **First-time-contributor CI** lands as `action_required` (maintainer must approve); `gh pr
-  checks` shows "no checks reported" / `UNSTABLE`. Not a failure — don't chase it.
-- **`reviewDecision` is NOT the approval signal — read the `reviews` array.** GitHub only
-  populates `reviewDecision` when the repo *enforces* a review policy; else it stays `null`
-  even with an APPROVED review present. (Seen: a PR approved with a detailed review while
-  `reviewDecision` read empty the whole time — any triage keying on it silently misses real
-  approvals.)
-- **A maintainer's words are not API state.** "Approved and merged" in a comment with
-  `state: OPEN, mergedAt: null` means NOT merged. Check `gh pr view`.
-- **READ EVERY comment/review/merge note IN FULL before acting** — monitor events are
-  ~160-char pings, never the content. Merge notes carry follow-up asks and standing
-  invitations; bot reviews hide real findings behind truncation. Full-body fetch (`gh api
-  .../comments --jq '.[-1].body'` or `gh pr view --json reviews`) is mandatory before
-  bookkeeping. (Seen: a merged event pruned and moved past, while the closing note carried an
-  explicit standing invitation to file more issues — unread until the user caught it.)
-- **After claiming an issue by comment, RE-READ the thread before opening the PR** — `gh
-  issue view <n> --json comments` immediately before `gh pr create`. (Seen: a maintainer
-  replied with three review pointers and a draft-PR offer five minutes after the claim
-  comment; watchers monitor PRs, not issue threads, so a comment on a claimed-but-not-yet-PR'd
-  issue lands in a dead zone. The shipped PR satisfied her pointers only by luck.)
-- **Verify the pushed tree contains every file the diff's imports reference** (`git ls-tree
-  -r <branch> --name-only` vs the import graph) — a `.gitignore` can silently eat a file,
-  especially in polyglot repos. Know which language CI exercises. (Seen: a Python-boilerplate
-  `.gitignore` with `lib/` matched a JS extension's `src/lib/` and silently skipped
-  `src/lib/api.js` on `git add`; it existed in the agent's clone so local tests passed, but a
-  fresh checkout failed `ERR_MODULE_NOT_FOUND` — and the CI we watched ran Python jobs only.)
+**Disclose AI assistance ONCE — the PR footer + the `Co-Authored-By` trailer on each commit are
+the ONLY disclosure surfaces, full stop.** Where a repo's PR template has its own AI section,
+filling it in is part of the PR body and stays.
 
-## After ANY of your PRs merges — a 60-second sweep
+**Footer wording:** `Generated by <model> (<layer>)`, one entry per model, comma-separated,
+"Generated **by**" never "via"/"with". Layers: lead (this session — brief + review) →
+`(brief, review)`; implementer → `(implementation)`. Canonical:
+
+```
+Generated by <lead-model> (brief, review), <impl-model> (implementation)
+```
+
+Fill in the REAL models; when the lead did everything, collapse to
+`Generated by <model> (brief, implementation, review)`. **One entry per model — merge its roles,
+never repeat the model name**: `<model> (implementation, verification)`, never
+`<model> (implementation), <model> (verification)`. Two genuinely different models still get two
+entries. Forward-looking — do NOT mass-edit already-open footers.
+
+**The footer is the last section of the PR Report Contract — read `pr-report-contract.md` IN
+FULL before writing ANY PR body.** It is verbatim doctrine and governs every PR you open: fixed
+section order, `required` sections stated even when the answer is "none", `optional` sections
+dropped whole, no invented sections. Where a repo has its own template that template wins — fill
+it in and get as close to the contract as it allows. Never freehand a PR body from memory.
+
+Its `Bugs Discovered` section is a **pointer list of already-filed issue numbers with titles copied
+verbatim** — file the issue FIRST, then list it. That is what mechanically ends findings living in
+PR bodies (§B10). Caveats about your own fix belong in `Follow-ups / Known Limitations`, which does
+not waive filing anything that is a real defect in their repo.
+
+## B7. Post-merge sweep — 60 seconds after ANY of your PRs merges
 
 A merge changes the base every sibling PR is tested against.
-1. **Re-check every open PR in that repo**: `gh pr view <N> --json mergeable,mergeStateStatus`
-   + `gh pr checks <N>`. `mergeable: UNKNOWN` = GitHub still computing — poll, never read as
-   "fine".
-2. **If the merged PR touched a shared interface/type/contract, assume every sibling that
-   implements it is broken** until CI says otherwise (see the interface-collision case above).
-3. **Prune the watchlist and update your per-repo references.**
+1. **Re-check every open PR in that repo**: `gh pr view <N> --json mergeable,mergeStateStatus` +
+   `gh pr checks <N>`. `mergeable: UNKNOWN` = GitHub still computing — poll, never read as "fine".
+2. **If the merged PR touched a shared interface/type/contract, assume every sibling that implements
+   it is broken** until CI says otherwise.
+3. **Prune the watchlist** and update your per-repo reference notes.
+4. **If the base was not the default branch, close the linked issue manually** (see §B4).
 
-## Monitoring & watchlist
+## B8. Notification triage
 
-- **`scripts/notif-watch.py` is the SOLE standing watcher at session start.** Run it under
-  your harness's persistent-background mechanism. It polls `gh api "notifications?all=true"`
-  on an interval (default 90s) keeping its OWN per-thread cursor persisted to disk (cold start
-  seeds silently, no history replay), and emits one line per newly-updated thread:
-  `NOTIF <reason> <repo> <type> #<n> <title>`. This covers a strict SUPERSET of PR events —
-  plus issue-thread replies, mentions, and PR assigns that PR-only watching structurally
-  cannot see. (The default `/notifications` unread signal can be dead for a bot-ish account;
-  `all=true` returns the full feed with `reason` fields.)
+- **A standing notification watcher should be the SOLE standing GitHub watcher at session
+  start** (`scripts/notif-watch.py` — see the README for the mechanics of running it under
+  your harness's persistent-background feature). It polls `gh api "notifications?all=true"`
+  on an interval with its own per-thread cursor (cold start seeds silently, no history
+  replay), emitting `NOTIF <reason> <repo> <type> #<n> <title>` per newly-updated thread.
+  It covers a strict SUPERSET of PR events — plus issue-thread replies, mentions, and PR
+  assigns that PR-watching structurally cannot see. Its one missing affordance is the actor
+  + comment/review snippet inline (it is thread-level; fetch the thread to see what
+  changed). The default unread signal on many accounts is dead for a bot-ish identity;
+  `all=true` returns the full feed with `reason` fields.
+- **AT BOOTSTRAP, SWEEP THE FEED MANUALLY ONCE — a cold-started watcher cannot show you the
+  handover gap.** Its cold start seeds the cursor silently, so it will NEVER emit anything
+  that arrived *before* you launched it. Everything between the predecessor's last check and
+  your own start is therefore invisible to it by construction, and that window is exactly
+  where a maintainer reply lands while a handoff is being written. Run one explicit `gh api
+  "notifications?all=true&per_page=100"` right after launching the watcher and triage every
+  thread newer than the handoff's last-verification timestamps. `per_page=100`, never a
+  smaller page: this is the one sweep whose whole job is completeness, and a truncated feed
+  reads exactly like a quiet one. **Do NOT substitute `updatedAt` values for this** — reading
+  `updatedAt` and concluding "nothing has moved" is the §C6 metadata-is-not-content error
+  wearing a different hat, and it cannot see issue threads at all.
+- **Discovery goes through your ranked warm-repo list (§A), not a repo-watch feed.**
+  Watching a repo announces every issue, PR, comment and release in it, which buries the
+  signal. The replacement is deliberate and on-demand: read your priority list for target
+  repos, then read those repos' open-issue queues directly when you want a pick. So expect
+  no repo-wide `subscribed` reason in the feed unless you deliberately re-establish one.
 - **`<reason>` is WHY you're subscribed, NOT who acted.** `author` = you opened that thread,
   so GitHub notifies you when OTHERS act on it (GitHub never notifies anyone of their own
-  activity) — a `NOTIF author` line is ALWAYS real third-party activity on something you
-  authored. Fetch it; never dismiss it as "our own echo".
-- **"It's just my echo" is a GUESS, never assert it without a check — for ANY reason.** The
-  watcher re-fires the SAME thread on EVERY `updated_at` bump, including your OWN
-  pushes/comments, so a thread you're actively working (esp. a live review round) emits a
-  stream of repeat lines that intermix self-echoes with the maintainer's real replies. Holding
-  on that stream as "all echoes" without looking is how a real reply gets missed (seen: a
-  ~6-hour-missed maintainer reply on a live PR because the lead sat on the echoes). The check
-  is one cheap GraphQL call: a self-echo is confirmed ONLY when the thread's `updatedAt` equals
-  your own last action's timestamp AND the latest comment/review author is you. If `updatedAt`
-  moved PAST your last action, or the newest author is anyone else → it's real, fetch the
-  content. Unsure → fetch. Never narrate "echo, holding" without having run that check.
+  activity) — **a `NOTIF author` line is ALWAYS real third-party activity on something you
+  authored.** Fetch it; never dismiss it as "our own echo".
+- **If a repo-wide `subscribed` reason ever appears, it does not need a full read.** It
+  announces activity anywhere in a watched repo, not a message addressed to you. Triage
+  cheaply (title, state, labels, assignees) and fetch the thread properly only if you will
+  act on it. Every other reason (`author`, `mention`, `comment`, `assign`,
+  `review_requested`) still gets the full read.
+- **Reading a notification means fetching the CONTENT, on all three surfaces.** Checking
+  `state`, `mergedAt`, or `updatedAt` is metadata, not the notification. The finding can be
+  on any of three DIFFERENT endpoints, and inline review comments are the one most often
+  missed:
+  - `gh api "repos/<R>/pulls/<N>/reviews?per_page=100"` — review bodies + verdicts
+  - `gh api "repos/<R>/pulls/<N>/comments?per_page=100"` — **inline/diff comments**
+  - `gh api "repos/<R>/issues/<N>/comments?per_page=100"` — conversation comments
+- **Pass an explicit `?per_page=100` — pagination flags can silently truncate.** A silent
+  truncation reads exactly like "there was only one comment", so a missed maintainer finding
+  looks like a complete read.
+- **A self-echo verdict requires a check, and the timeline is the authority.** A watcher
+  re-fires the SAME thread on EVERY `updated_at` bump, including your OWN pushes/comments,
+  so a thread you're actively working (esp. a live review round) emits a stream of repeat
+  `NOTIF mention/author` lines that intermix self-echoes with the maintainer's real replies.
+  A self-echo is confirmed ONLY when the thread's `updatedAt` equals your own last action's
+  timestamp AND the latest comment/review author is you. If `updatedAt` moved PAST your last
+  action, or the newest author is anyone else → it's real, fetch the content. Unsure →
+  fetch.
   - **`updatedAt` outranks the `comments`/`reviews` array when they disagree — the array
     LAGS.** GitHub's REST/GraphQL comment+review lists are eventually-consistent and can be
-    seconds stale: a thread's `updatedAt` advances the instant a maintainer comments, but the
-    `comments` array can still return YOUR last comment as newest for a few seconds. So
+    seconds stale: a thread's `updatedAt` advances the instant a maintainer comments, but
+    the `comments` array can still return YOUR last comment as newest for a few seconds. So
     "`updatedAt` moved past my last action BUT `last_comment` is still me" is **NOT** a
     confirmed self-echo — it's a **stale read of real activity**. Trust the `updatedAt`
-    advance: re-fetch until the content appears; never conclude "assign/metadata churn" from
-    the stale array. (Seen: a lead saw `updatedAt` past its own comment but the array still
-    showed its comment as newest, filed it as churn, and a maintainer's "push the two doc lines
-    and I'll re-approve" waited hours.) `updatedAt` past your last action = real, full stop.
-  - **A truncated comment slice (`.comments[-1]`, `[-3:]`) is NOT evidence of anything — the
-    TIMELINE is the echo authority.** A fixed-size slice silently drops every event older than
-    its window, so "last comment is mine/known → echo" can be judged against a view that never
-    contained the event the notif fired for. An echo verdict is legitimate ONLY after
-    accounting for EVERY event since your own last action: fetch `gh api
-    repos/<R>/issues/<n>/timeline` (tail) or the full comment list filtered since your
-    last-known timestamp, and match each event to something you've already read. Any unaccounted
-    event → fetch its content before any verdict. (Repeat offender: multiple "self-echo
-    confirmed" calls where a slice hid a real comment — every one was luck, not verification.)
+    advance: re-fetch (the new comment/review surfaces within seconds) until the content
+    appears; never conclude "assign/metadata churn" from the stale array. `updatedAt` past
+    your last action = real, full stop — re-fetch until you see what.
+  - **The TIMELINE is the echo authority, not a truncated slice.** An echo verdict is
+    legitimate ONLY after accounting for EVERY event since your own last action: fetch `gh
+    api repos/<R>/issues/<n>/timeline` (tail) or the full comment list filtered since your
+    last-known timestamp, and match each event to something you've already read. Any
+    unaccounted event → fetch its content before any verdict.
+
+## B9. Bookkeeping — watchlist, references, and (optional) chat mirror
+
 - **The watchlist is a flat file** (one `owner/repo NUMBER` per line, `#` comments OK),
   re-read every cycle — edits apply without restarting. **Opening a PR ⇒ append it to the
   watchlist in the same step**; prune merged/closed when convenient (a stale entry is
   harmless, a missing one is a silent gap).
-
-## References — timestamped, perishable
-
-- One file per repo that has **proven active** (responded to a PR), plus a pending file for
-  one-PR probes still awaiting a response.
-- One file per **specific human** observed acting.
+- **One reference file per repo that has proven active**, plus a pending file for one-PR
+  probes still awaiting a response. **One reference file per specific human** observed
+  acting. Read the relevant file BEFORE opening anything in a known repo — freezes and
+  traps live there.
+- **Every entry carries a `last-verified:` date, and activity decays.** Update the
+  timestamp on fresh activity. An entry older than ~30 days is a hypothesis — re-verify
+  before investing (recent commits, `gh search prs --repo X --merged --limit 5`). A repo
+  that goes quiet → note it rather than delete (negative knowledge is knowledge).
 - **Never record a guessed time — always check.** Every clock time comes from an API field
   (`createdAt`/`mergedAt`/`closedAt`/`submittedAt`) or a log line, copied as UTC with a `Z`
-  suffix. If not worth fetching, record the date only — a false-precise `~HH:MM` guess is
-  worse than no time.
-- **Every entry carries a `last-verified:` date, and activity decays.** Update the timestamp
-  on fresh activity. An entry older than ~30 days is a hypothesis — re-verify before investing
-  (recent commits, `gh search prs --repo X --merged --limit 5`). A repo that goes quiet → note
-  it rather than delete (negative knowledge is knowledge). Freezes and traps live in these
-  files too — **read the relevant file before opening anything in a known repo** (rule 4b).
+  suffix. If it isn't worth fetching, record the date only — a false-precise `~HH:MM` guess
+  is worse than no time.
+- **Optionally mirror status to a chat system** — one channel/thread per very-engaged repo
+  (a sustained multi-merge relationship, not a one-probe repo). Post pinned status
+  snapshots + notable events. Purely for durable human-visible memory; the drive runs fine
+  without it.
 
-## Social asks from maintainers
+## B10. Filing findings upstream
 
-Star requests (common after merges) are **declined as standing policy.** Never star on the
-user's behalf, never re-raise the ask, no reply needed on the PR — just ignore it. The code
-contribution is the contribution.
+**Discovered a bug or issue? ALWAYS file an upstream issue with full details** — never let a
+finding live only in a PR body or a report. Verify it still exists on current main, check
+for an existing issue (no duplicates). Then:
+- repo activity **unproven** → the issue ends with an *offer* to PR (not an assignment request);
+- repo activity **proven** → file the issue AND open the PR referencing it, *when the fix is within
+  your run-and-verify capability*.
+A maintainer-driven hold defers only the PR, never the issue.
 
-## Optional: mirror status to a chat system
+**THREE OUTCOMES THAT LOOK LIKE WINS AND ARE MISTAKES.** Stop reporting these as evidence of a
+warm relationship — each is work you should have captured and didn't:
 
-Optionally mirror per-repo status snapshots and notable events to a chat system of your choice
-(one channel per very-engaged repo — a sustained multi-merge relationship, not a one-probe
-repo). This is purely for durable human-visible memory; the drive runs fine without it.
+- **A maintainer files an issue off the back of your work.** They only know about it because your
+  PR surfaced it, which means the finding was yours and you failed to write it down. **Before
+  fixing a defect, grep for its sibling occurrences**: the same wrong predicate in an async twin,
+  a similarly-shaped overload. An issue's stated scope bounds the PR, not the search.
+- **Your issue closed as a duplicate.** Checking for an existing issue first is the whole cost of
+  avoiding this, and skipping it wastes the maintainer's triage.
+- **Your PR duplicating a PR that ALREADY EXISTED.** The most expensive of the three: a full
+  dispatch spent on work already in flight. **Cross-reference open PRs before claiming an issue**,
+  not just assignees and comments. Note the direction — being superseded by a LATER PR is not
+  this mistake; that is a maintainer preferring their own approach to work you opened first, which
+  is fine. The mistake is only when the other PR predates yours.
 
-## Session succession
+The shape is one habit, not three: **search before you produce.** Existing issues, existing PRs,
+and sibling occurrences of the defect — all three are one cheap query each, and each one skipped
+converts your work into the maintainer's work.
 
-**When a wave finishes AND your context window is getting full, hand off to a fresh session
-instead of starting another wave.** Succession is a SILENT DEFAULT ACTION, not a question — when
-you judge you're at the context wall, even mid-work, silently write the handoff, spawn the
-successor, and drop to idle. Do NOT ask permission, do NOT announce that "a fresh session could
-continue," do NOT park-and-narrate.
+**BEFORE COMMENTING ON A THREAD, READ THE WHOLE THREAD — no length filter — AND VERIFY EVERY STATE
+CLAIM YOU REPEAT.** The `?per_page=100` / never-truncate rule binds hardest on a thread you are
+about to WRITE INTO, because there your partial read becomes a public claim. Two rules ride along:
+**an issue carries facts about the REPO, never your process** (no scratchpad paths, no workflow
+narration), and a state claim lifted from an old comment is stale by default.
+
+Two mechanical rules fall out, both cheap:
+- **Read the thread with an explicit `?per_page=100` and NO truncating slice — every comment,
+  every time — before you post.** A truncated read is indistinguishable from a complete one.
+- **The state of any issue or PR you reference is a fact to FETCH, never to carry from a comment.**
+  `gh issue view <n> --json state` costs one call. Comments record what was true when written; the
+  older the comment, the more certainly it is stale.
+- **READ THE ISSUE'S MENTIONS, NOT JUST ITS OWN THREAD.** An issue's own thread can be completely
+  empty — no comments, no assignee — while a PR or another issue that *mentions* it already says
+  it is taken, superseded, or done. Those live in the timeline as `cross-referenced` events and
+  cost one call:
+
+  ```
+  gh api "repos/<R>/issues/<N>/timeline?per_page=100" --jq '.[] | select(.event=="cross-referenced")
+    | "[\(.created_at)] \(.source.issue.number) [\(.source.issue.state)] \(.source.issue.title)"'
+  ```
+
+  Run it on every pick, alongside the open-PR cross-check, and note that a hit can be your OWN
+  prior work as easily as someone else's. (Seen: an issue read as clean and unclaimed — zero
+  comments, no assignee — and its only cross-reference was your own closed PR, written for it
+  earlier and superseded in a way that left this issue dangling. That single event was the entire
+  lineage, and without it the issue looked untouched.)
+
+**Read `issue-filing-contract.md` IN FULL before filing ANY issue.** Verbatim doctrine, same tag
+system as the PR contract: fixed section order, Title / Description / Expected Behavior /
+Discovered During `required`, Reproduction Steps `conditional` (drop it for an intermittent bug
+and say so in Description). **Check for the repo's own template first**
+(`.github/ISSUE_TEMPLATE/`, `CONTRIBUTING.md`) — that wins where it exists. Prescribed template or
+this contract, never neither, never freeform. `Title` is pasted verbatim into a PR's `Bugs
+Discovered`, so it must read standalone.
+
+**"Flagged it in the PR body and offered to file it" is NOT filing it.** Finding more instances of
+a problem while fixing one, writing them into the PR body, and offering a follow-up *feels* like
+compliance and is not — the finding still lives only in a PR body, which is the exact thing this
+rule forbids, and it dies when that PR merges. On a proven-active repo, file the issue immediately
+and change the PR body to reference it. The offer belongs in the issue ("if nobody picks this up,
+I will take it"), not in place of it.
+
+**Disclose the caveat against your own PR.** If your fix only covers part of the problem, say so
+in the PR — that can produce a scoped follow-up commit plus a maintainer-filed issue for the
+remainder, instead of a defect someone finds later and attributes to you. Volunteering the limit
+of your own work is cheaper than having it discovered.
+
+**Disclosing and filing are SEPARATE obligations; neither discharges the other, and calling
+something a caveat does not exempt it.** This is the loophole that keeps swallowing the filing
+rule: a finding gets reclassified as "a limitation of my own fix" or "an environment observation",
+which the caveat rule *endorses* disclosing in the PR — so the PR body feels like the right home
+and no issue gets filed. The same sentence can be both. If it is a durable fact about THEIR repo,
+it outlives your PR and needs its own issue.
+
+**A CORRECTION GOES WHERE THE WRONG CLAIM LIVES — not into the next PR body you happen to be
+writing.** If you said something inaccurate on issue #N, the retraction belongs in a comment on
+#N, where everyone who reads the wrong claim will also read the correction. Burying it in an
+unrelated PR body means the people looking at the bad claim never see it, and it smuggles an
+invented section into a body the repo's template governs. Post the correction on the thread, then
+strip it from the PR body with `gh api -X PATCH repos/<R>/pulls/<N> -f body="$(cat f.md)"` and
+re-read the live body to confirm only the template's own sections remain.
+
+**Mechanical gate — at PR-open time, read your own body back.** Every sentence asserting something
+about the repo the maintainer did not already know is a finding: file it, or link the existing
+issue that covers it. Two tells that you are about to violate this: the words *"happy to send that
+as a follow-up"*, and any caveat you would be annoyed to discover in someone else's merged PR.
+
+## B11. Answering maintainers
+
+- **1–3 sentences, lead with the answer.** Do the deep verification; report only its result. One
+  offer/question max, at the end, in half a sentence. Same for review-fix notes: what changed and
+  why, not a changelog. A comment that's already too long and unread can be edited down
+  (`gh api -X PATCH .../issues/comments/<id>`).
+- **Offer the choice; don't defend the implementation.** When a maintainer proposes a different
+  approach, state the tradeoff in one line and let them pick ("happy to switch if you'd prefer —
+  your pick"). You are not the owner of the codebase; the design call is theirs.
+- **Honour a slow-down or a hand-off instantly.** "Leave this one for a newcomer" is a real
+  instruction and a boundary on the whole repo, not just that issue: honour it literally, ack with
+  a 👍 not a comment (the thread belongs to the newcomer), stop taking fresh GFIs there, finish
+  what's open. Watch for it *before* being told: if you're the only external contributor merging,
+  slow down and pick the issues nobody wants.
+- **Star requests are declined as standing policy.** Never star on the user's behalf, never
+  re-raise the ask, no reply needed on the PR — just ignore it. The code contribution is the
+  contribution.
+
+## B12. Session succession
+
+**When a wave finishes AND the context window is getting full**, hand off to a fresh session
+instead of starting another wave.
+
+**AN ACTIVE CONVERSATION IS NOT A REASON TO DEFER, AND NEITHER IS USER-DIRECTED WORK.** Two
+rationalisations kill this, both of which sound responsible and are not:
+
+- *"I'm not starting a wave, the user is directing me."* The trigger is the **cumulative** context
+  band, not who asked for the work. Each user-directed item reads as committed work rather than a
+  new wave; five of them in a row is five waves. There is no user-directed exemption.
+- *"Spawning a second session mid-conversation would collide with my in-flight dispatches."* There
+  is always a moment with nothing in flight — between a dispatch returning and the next one going
+  out. Waiting for one is fine; using none of them is the failure.
+
+**Spawn at the first moment nothing is in flight. If you catch yourself reasoning about why now is
+a bad time, that reasoning IS the deferral failure** — the rule is a default action, so the only
+question is *when nothing is running*, never *whether*.
+
+**Holding a large context open is EXPENSIVE, not neutral.** If your harness prompt-caches with a
+short TTL (an hour is typical), a long session that idles past it re-pays its ENTIRE input on the
+next turn. So "I'll keep this session around in case there's more" is the costliest option
+available — worse than spawning, because a fresh successor starts cheap while a resumed
+huge-context session pays full freight for every turn after the gap. This is an independent reason
+to hand off promptly, on top of the context band: even with headroom left, an idle long session is
+burning money the moment the cache window passes.
+
+**A handoff you wrote and did not act on ROTS.** Writing it is the cheap half and creates a false
+sense of safety: a document can sit unspawned while more work lands, and it silently becomes a
+record of a state that no longer exists. If you write one and then keep working, you must refresh
+it before it is used — or better, spawn and stop working.
+
+**Succession is a SILENT DEFAULT ACTION, not a question.** When you judge you're at the context
+wall — even mid-work — silently write the handoff, spawn the successor per the steps below, and
+drop to idle. The user should never hear about context at all — the first they see of succession
+is the new session working.
 
 1. Write a handoff document (absolute paths, current watchlist state, in-flight PRs, per-repo
-   freezes/traps, where the tooling lives) and save it where the successor can read it.
-2. Spawn a fresh session that reads the handoff **in full first** before acting. On Claude
-   Code specifically, spawn the successor with the child flag UNSET —
-   `env -u CLAUDE_CODE_CHILD_SESSION claude ...` (e.g. in a new tmux pane of the same window):
-   a session started with `CLAUDE_CODE_CHILD_SESSION` set does NOT write its session-JSONL
-   transcript, which silently breaks archiving and the next handoff's transcript tooling. The
-   successor's FIRST verification is `ls` on the "Session JSONL" path from its own system
-   prompt — missing means the child flag leaked: STOP and tell the operator rather than run
-   the drive on an unarchivable session.
-3. The successor takes over the standing watcher (kill the predecessor's if it's single-instance,
-   launch its own).
-4. After spawning, the old session stops dispatching (babysit only what's mid-flight, then idle).
+   freezes/traps, where the tooling lives) and save it where the successor can read it. Any
+   temporary/dated operator directive goes in its binding constraints.
+2. Spawn a fresh session that reads the handoff **in full first** before acting, using your
+   harness's own launcher for a new session rather than hand-rolling the shell command that starts
+   one — a hand-rolled command line full of quoting can get re-parsed by an intermediate shell and
+   dumped as garbage instead of actually starting the session, while the wrapper that launched it
+   still reports success. **A zero exit from a launcher says a session was requested, not that it
+   is running** — verify with a process check for the actual agent process before claiming success.
+3. If your harness has a session-transcript requirement for archiving (e.g. Claude Code needs the
+   child-session env flag left UNSET so it still writes its own transcript), the successor's FIRST
+   verification should be that its own transcript exists — missing means the flag leaked: STOP and
+   tell the operator rather than run the drive on an unarchivable session.
+4. The successor takes over the standing watcher: identify any predecessor watcher by its literal
+   PID first (never a one-call `kill $(pgrep …)` — that can match your own current shell wrapper
+   and kill the session issuing the command, or sweep up another agent's process host-wide), decide
+   deliberately whether it's still alive, then kill it in a second, separate call before launching
+   its own. An absent predecessor watcher means kill nothing and just launch yours.
+5. After spawning, the old session stops dispatching (babysit only what's mid-flight, then idle).
 
-**End-of-wave sequence:** ship + watch CI → usage check (`scripts/usage_query.py`; below pace →
-next wave) → context check (near the wall → succession). Don't idle into babysitting while
-headroom exists.
+**End-of-wave sequence, complete:** ship + watch CI → usage check (`scripts/usage_query.py`; below
+pace → next wave) → context-band check (near the wall → succession protocol). Don't idle into
+babysitting while headroom exists.
+
+---
+
+# C. Disallowed
+
+Each item names the consequence. Most restate an A/B rule in its prohibition form — the reasoning
+lives at the `§` pointer.
+
+## C1. Identity and attribution
+
+- **NEVER run `git config user.email` / `user.name`, NEVER pass `-c user.email=…`, NEVER derive an
+  identity from session-context metadata.** Only an explicit user instruction naming an email
+  changes the machine default. Consequence: permanent misattribution on a merged commit. (§B4)
+- **NEVER push without checking `git log -1 --format='%an <%ae>'` first** — every push, never a
+  spot-check: the failure can be non-deterministic. (§B4)
+- **NEVER "fix" an agent commit that already carries the machine default.** It is correct.
+- **NEVER add a disclosure line anywhere except the PR footer and the commit trailer** — not in
+  claim comments, issue bodies, review replies, rebase notes, or stand-down notes. A reply just
+  says the thing it needs to say. (§B6)
+- **NEVER write "Generated via/with …"** — the wording is `Generated by <model> (<layer>)` — and
+  **never mass-edit already-open footers.** (§B6)
+- **NEVER ship AI-generated code to a repo that bans it, and never ship it undisclosed.**
+
+## C2. Picking and claiming
+
+- **NEVER ask for an assignment. NEVER comment asking to be assigned.** A repo that *requires*
+  waiting for one gets **DROPPED entirely** — otherwise the drive stalls behind someone else's
+  queue and the capacity is dead. (§B1)
+- **NEVER open a second PR to a repo that has not yet responded.** Silence → spend capacity
+  elsewhere. (§B1)
+- **NEVER open a FOURTH concurrent PR in any repo** — the cap is three open at once, and the only
+  thing that lifts it is the maintainer explicitly asking for more work. Not your own read that the
+  next fix is trivial, not a burn-the-quota directive, not a green CI record. Count before you
+  dispatch, not after you have written the branch. Consequence: seven PRs in one maintainer's
+  queue at once, each individually justified and collectively a pile nobody counted. (§A)
+- **NEVER treat a substring match as policy verification** — "no AI" (a ban) and "AI assistance is
+  welcome" (fine) both contain "AI", and the rule can live anywhere in the repo. Use the §B1 agent
+  pass.
+- **NEVER engage a repo that requires human-written person-to-person interaction**, even where AI
+  code is fine — the drive is structurally incompatible with it. (§B1)
+- **NEVER route around a messy contribution surface** (interactive CLA, Gerrit/mailing-list
+  patches, mandatory claim ceremonies, an undeliverable GFI queue) — drop it. Plain DCO `-s` is
+  fine.
+- **NEVER drop a repo silently when the reason is structural and invisible to the maintainer** —
+  leave ONE useful concrete comment on the way out.
+- **NEVER race a bounty/campaign repo.** Winning there costs a person money.
+- **NEVER treat an empty `assignees` field as "unclaimed"** — an issue can be claimed in the
+  comment thread. **Cross-reference open PR titles against the issue queue.**
+- **NEVER clear a repo on merge history while its external PRs sit unreviewed**, and never read
+  that count off a discovery tool's staleness flag.
+- **NEVER loosen the 0–20⭐ star band to rescue a dry sweep** — that band IS the help-the-small-guys
+  policy. Tweak the issue-specificity threshold instead. (§B1)
+- **NEVER take a taste task** (the deliverable is a judgement the maintainer should be making),
+  **never treat `pushedAt` as liveness** when vetting an issue's third-party subject, and **never
+  open a guessed PR for a fix you cannot reproduce** — that is a diagnosis comment.
+- **NEVER file "missing lang keys / missing assets" against an in-progress feature without asking.**
+  Unfinished is not broken; the omission is often deliberate.
+- **NEVER exclude a multi-target project for having a secondary platform's source set** ("supports
+  target X" is the bar), **never hard-filter ecosystem version numbers**, and **never assume a
+  fixed toolchain version — check the repo.** (§B1)
+
+## C3. Lead behaviour and dispatch
+
+- **NEVER do implementer work in the lead's own context** — cloning, rebasing, installing, running
+  suites, hand-editing files, localizing a bug in source. Consequence: the one window that cannot
+  be parallelized or refilled fills up, forcing a handoff that costs the user an interaction. If
+  your harness has no auto-compaction, there is no safety net. (§A)
+- **NEVER grep, Read, or otherwise poke through source or system state in the LEAD context —
+  dispatch it.** The list above (cloning, rebasing, installing, hand-editing) reads as if
+  *looking* is exempt. It is not. A read is the most common form of this violation precisely
+  because each one feels too small to dispatch: "just locating the component so the issue is
+  accurate", "just checking whether that field exists", "just confirming the agent's claim", "just
+  seeing which process is alive." **The tell is the justification itself**: if the sentence in
+  your head is "just" or "one quick", that is the violation announcing itself. There is no read
+  small enough to be exempt — a wrong one costs the same as a wrong dispatch and a right one still
+  spends the one resource that cannot be refilled.
+  **Mechanical rule: before ANY read against a repo or the box, the answer is a dispatched agent**
+  unless it is one of these four: (a) a git plumbing check on a repo you are about to push — `git
+  status`, `git log -1 --format`, `rev-list --count`; (b) reading a background task's own output
+  file; (c) an exact path the user named in this turn; (d) the drive's OWN doctrine and bookkeeping
+  files, which other rules order you to read directly — this skill and its contracts, your
+  reference notes, and the watchlist. Everything else — including reads to make an issue accurate
+  — goes to an agent. Filing a slightly later issue beats filling the window.
+- **NEVER mention context to the user** — not its size, not a "context wall", not the handoff band,
+  not window fullness, in any phrasing. Never cite it as a reason to stop or park. Never
+  park-and-narrate. (§A)
+- **NEVER ask permission for something a standing rule or an earlier user decision already
+  resolved** — including restoring state the runtime dropped (a killed watcher, a stopped
+  scheduler, a reverted file). Re-arming ≠ re-deciding. Citing the rule and then asking anyway is
+  the tell (§A); a stalled action costs a maintainer's wait or an alarm that never fires.
+- **NEVER add unrequested scaffolding to an exact instruction.** When the user hands down exact,
+  simple, numbered steps, execute them literally and only them — no self-added sync-checks, no
+  extra status probes, no "just to be safe" verification, no over-deliberating formatting choices
+  that don't matter. Trust the user's premise — don't re-investigate it. Do the named step, stop,
+  report; don't run ahead to other steps.
+- **NEVER `grep -r` or `find` over your home directory or any other huge tree** — scope to the
+  exact known path. Recursive sweeps over big dirs hang for minutes.
+- **NEVER let a quota number set the wave size, and never "meter" against it either.** Metering
+  adds arithmetic and serialisation, gives false precision, and ignores the real bottleneck — the
+  diffs to review and the PRs to babysit. (§A)
+- **NEVER retcon a cause into something more flattering.** Name the actual cause, including when
+  it's your own dispatch pattern (e.g. a rate-limit error from launching several concurrent agents
+  is a request-rate problem, not a quota-ceiling problem — don't reattribute it after the fact).
+- **NEVER add a standing reviewer pass on top of lead verification** — it is the only quality gate
+  (0 rejections across ~40 PRs); implementer capacity ships code instead. (§A)
+- **NEVER route a dispatch to the premium lane just to "use the open lane"** — a premium lead model
+  draws down the general weekly too. And **never kill in-flight runs on the other lane** to
+  rebalance. (§A)
+- **NEVER template a brief from a fixed pattern** (it loses the per-repo base branch, gate commands
+  and paths) and **never leave a design decision as "decide in implementation."** (§B2)
+- **NEVER dispatch an open-ended survey without a hard bound, a stated budget, a partial-results
+  contract, and a pre-resolved method.** "As many as you can" reads bounded and isn't.
+- **NEVER make an agent do expensive per-item verification across a whole survey.** Rank cheap,
+  verify lazily on the queue. Cost must scale with items you act on. (§B1)
+
+## C4. Verification
+
+- **NEVER pipe a script whose output you already know is SMALL — run it bare.** A filter buys you
+  nothing on output that already fits, and it costs you the parts you didn't think to ask for. The
+  canonical case is a usage-query tool: its whole output is one short table where every row is
+  load-bearing (§A), and a filtered pull returns a lane with no ceiling to compare it against — a
+  truncated read indistinguishable from a complete one. Same for `gh pr view`, a single `--jq`
+  projection, a status line, a version string.
+  **The tell is reaching for a truncating pipe on something you have already seen the full output
+  of** — you are filtering from memory of what mattered last time, which is exactly when the row
+  that matters this time gets dropped. Filter only what is genuinely large, and even then prefer a
+  semantic flag over a pipe.
+- **NEVER pipe a test or gate command — or a discovery sweep — through a truncating filter.** On a
+  test command the filter steals the exit code (a red suite reports green) and cuts the failure
+  detail; a discovery tool's per-repo blocks are the deliverable and it silently skips candidates
+  when throttled. Shape: `<suite> > suite.log 2>&1; rc=$?; tail -3 suite.log; exit $rc`.
+- **NEVER accept a nonzero exit as proof a mutation bit** — `rc=127`, `rc=5`, `rc=1` and
+  0-occurrence replacements all read as false success. And **never cry fabrication before looking
+  for the venv in a sibling directory.** (§B3)
+- **NEVER trust a cached green when proving a regression test bites.** Force a cache-busted run and
+  confirm the test fails on pre-fix code. (§B3)
+- **NEVER accept a self-referential "pins the formula" test, or a "tests the X path" claim without
+  a spy proving X actually ran.**
+- **NEVER diff against the fork's stale `origin/main`, and never verify the branch alone** — CI
+  verifies the MERGE RESULT, so you must too.
+- **NEVER pass an agent's number OR an agent's incidental CLAIM through to a maintainer.** Open the
+  log or re-run first — it becomes YOUR assertion the moment you post it. This binds hardest on the
+  throwaway line in a report's `CONCERNS` section, which reads as established fact but was never
+  the thing the agent was briefed to verify. (Seen: a concern about a leaked value "which several
+  modules use" was filed verbatim as an issue in two repos; a later re-check proved NOTHING
+  imported that module anywhere, so the stated exposure was false in both. One `grep -rn` would
+  have caught it.) See `issue-filing-contract.md`.
+- **NEVER brief a gate set from memory, and never assume `main` is the PR base** just because
+  `main` exists. (§B2)
+- **NEVER comply with a bot finding without verifying it against the surrounding code.** Challenged
+  with file:line evidence, a wrong bot withdraws; complying blind would have broken a shared API
+  and the repo's own convention.
+- **NEVER ship code you could not actually run** (licence-gated weights, GUI screenshots from a
+  headless box). Shipping code you never executed is the line. Say so and move on.
+- **NEVER suppress the output of a command whose success you are about to report.** Redirecting
+  stderr/stdout to nowhere on a mutating `gh` call can hide a real failure behind an `&&`-guarded
+  success message that never fires but reads as success in the transcript. If you need quiet
+  output, capture it (`cmd > /tmp/x.log 2>&1; rc=$?`) and report `rc` — never discard the channel
+  that tells you whether the thing you are claiming actually worked.
+- **NEVER trust a check you ran before the event you are checking for.** A "0 inline comments" read
+  taken before a bot submitted its review is not still true after the review lands. Re-read after
+  any `updatedAt` movement; a stale read asserted confidently is worse than no read.
+
+## C5. PRs and CI
+
+- **NEVER point a PR's head branch at its base SHA, even momentarily** — GitHub auto-closes the
+  PR. Build the new commit FIRST, then force-update old→new. Recovery: `gh pr reopen`.
+- **NEVER force-push without the rev-list checks** (`<base>..HEAD >= 1` AND `HEAD..<base> == 0`).
+- **NEVER read `reviewDecision` as the approval signal.** GitHub only populates it when the repo
+  enforces a review policy — otherwise it stays `null` with an APPROVED review sitting right
+  there. **Read the `reviews` array.**
+- **NEVER treat a maintainer's words as API state.** "Approved and merged" alongside `state: OPEN,
+  mergedAt: null` means NOT merged.
+- **NEVER act on a monitor event's short ping** — read the comment/review/merge note IN FULL first.
+  (§B4)
+- **NEVER walk away from a PR before its pipeline reaches a terminal state.** Opening a PR is not
+  the finish line — the green check is.
+- **NEVER let the CI-watch loop condition depend on the exit code** — `gh pr checks` exits nonzero
+  on BOTH a failed check AND "no checks reported". Branch on the output *text* (§B5).
+- **NEVER treat the previous green check as evidence about a new head.** Every rebase, amend,
+  force-push and review-fix commit starts a NEW pipeline. Re-check `headRefOid` matches local.
+  (§B5)
+- **NEVER read `action_required` as green — and never as red.** The run never executed; app-based
+  checks pass and make it look green at a glance. Equally, **never chase first-time-contributor
+  `action_required` / "no checks reported" / `UNSTABLE` as a failure.** (§B5)
+- **NEVER read `mergeable: UNKNOWN` as "fine"** — GitHub is still computing. Poll. (§B7)
+
+## C6. Notifications and comms
+
+- **NEVER dismiss a `NOTIF author` line as "our own echo".** GitHub never notifies anyone of their
+  own activity, so `author` means someone else acted on something you opened. (§B8)
+- **NEVER call something a self-echo without running the check** — for ANY reason, not just
+  `author`. Never narrate "echo, holding" without having run the check (§B8): `updatedAt` outranks
+  a lagging `comments` array, and the TIMELINE — never a truncated slice — is the authority.
+- **NEVER treat checking `state` / `mergedAt` / `updatedAt` as having read a notification.** That
+  is metadata. Fetch the content on all three surfaces. (§B8)
+- **NEVER rely on a single pagination call for comment lists** — it can silently truncate. Pass an
+  explicit `?per_page=100`. A silent truncation is indistinguishable from a complete read, which is
+  exactly what makes it dangerous.
+- **NEVER write a multi-paragraph reply to a maintainer.** 1–3 sentences, lead with the answer, one
+  offer/question max at the end in half a sentence. No restating the background, no walking
+  through the reasoning.
+- **NEVER defend your implementation against a maintainer's proposed approach.** State the
+  tradeoff, offer the switch, let them pick. (§B11)
+- **NEVER open anything new in a repo where a maintainer asked you to slow down** (a freeze), and
+  **never keep taking fresh GFIs after "leave this one for a newcomer"** — that is a boundary on
+  the whole repo, acked with a 👍 not a comment.
+- **NEVER star a repo on the user's behalf, and never re-raise the ask.** Star requests are common
+  after merges; no reply is needed on the PR — just ignore it. The code contribution is the
+  contribution.
+- **NEVER argue with a repo that rejects AI**, written policy or not — respectful drop, never
+  undisclosed.
+- **NEVER let a discovered bug live only in a PR body or an agent's report**, and **never hide a
+  known limitation of your own fix** — the disclosed caveat converts a future defect into a scoped
+  follow-up. (§B10)
+- **NEVER cite a file or line in an issue without checking it exists on THEIR default branch** — a
+  path that only exists in your own unmerged PR is not a fact about their repo. See
+  `issue-filing-contract.md`.
+- **NEVER freehand an issue body either.** `issue-filing-contract.md` is read in full first, and
+  the repo's own `.github/ISSUE_TEMPLATE/` wins where it exists — prescribed template or the
+  contract, never neither. `Description` is observed behavior ONLY; mechanism goes in `Suggested
+  Fix` marked unverified. Don't write `Reproduction Steps` for an intermittent bug — drop the
+  section. (§B10)
+- **NEVER freehand a PR body.** `pr-report-contract.md` is read in full first, every time; its
+  section order, `required`/`optional`/`conditional` semantics and Footer are fixed, and no section
+  may be invented. **Never list anything under `Bugs Discovered` that is not already a filed issue,
+  and never paraphrase the title** — it is a pointer list, not a report. (§B6)
+- **NEVER let "it's a caveat about our own PR" stand in for filing it.** Disclosure and filing are
+  separate; the caveat rule endorses the former and does not waive the latter.
+
+## C7. Files and state
+
+- **NEVER write more than a consequence clause of a war story into `SKILL.md`.** Keeping the
+  *reasoning* inline is required (§A); keeping the full blow-by-blow narration inline is what this
+  forbids — if you keep incident notes elsewhere, cross-reference them, don't paste them in.
+- **NEVER commit a temporary or dated operator directive into `SKILL.md` or a reference file**
+  ("successor on a specific model until the weekly reset", "pause repo X until a given date"). They
+  ride the handoff's binding constraints. **Nor a snapshot of anything that moves** — a pasted
+  priority list goes wrong within a day.
+- **NEVER record a guessed clock time in a reference file.** Every time comes from an API field or
+  a log line, copied as UTC with a `Z`. Not worth fetching → record the date only. (§B9)
+- **NEVER delete a repo-reference entry because the repo went quiet** — note it; negative knowledge
+  is knowledge. And **never invest in an entry older than ~30 days without re-verifying it.** (§B9)
+- **NEVER open a PR without appending it to the watchlist in the same step.** A stale entry is
+  harmless; a missing one is a silent gap. (§B9)
+- **NEVER delete a clone before verifying** `git status --porcelain` is clean AND the PR's
+  `headRefOid` matches local head. Never delete a script an active background task is executing.
+  (Once verified the deletion needs no permission — operating rule 5.)
+- **NEVER spawn a successor without your harness's transcript-preservation flag set correctly**
+  (§B12), and **never leave two standing watchers alive.** A successor that finds its own
+  transcript missing must STOP and tell the user — never run the drive on an unarchivable session.
+- **NEVER ask permission to hand off, and never announce that "a fresh session could continue."**
+  Succession is a silent default action. (§B12)
+- **NEVER open a new chat-mirror channel for a one-probe repo.** The bar is "very engaged" — a
+  sustained multi-merge relationship. (§B9)
