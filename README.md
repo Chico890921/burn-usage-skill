@@ -14,7 +14,9 @@ harness (e.g. Claude Code) where a **lead** session dispatches **implementer** a
 
 | File | Purpose |
 |---|---|
-| `SKILL.md` | The doctrine: roles, picking rules, briefing/verification discipline, CI-watching, PR mechanics, monitoring, references, session succession. |
+| `SKILL.md` | The doctrine, in three sections — A (base idea and prose), B (allowed), C (disallowed): roles, picking rules, briefing/verification discipline, CI-watching, PR mechanics, monitoring, references, session succession. |
+| `pr-report-contract.md` | The fixed section order and semantics every PR body must follow — read in full before writing any PR. |
+| `issue-filing-contract.md` | The fixed section order and semantics every filed issue must follow — read in full before filing any issue. |
 | `scripts/scout.py` | Find freshly-active ~0–20⭐ repos with specific good-first-issues and no stale-external-PR rot. Read-only. |
 | `scripts/notif-watch.py` | The sole standing watcher: polls GitHub notifications with its own per-thread cursor, emits one line per updated thread. |
 | `scripts/usage_query.py` | On-demand quota utilization for Claude and/or Kimi, with a constant-burn "pace ceiling" so you know the moving target. |
@@ -33,9 +35,11 @@ harness (e.g. Claude Code) where a **lead** session dispatches **implementer** a
 
 ## How to adopt
 
-1. **Drop the skill in.** Copy `SKILL.md` into `.claude/skills/burn-usage/SKILL.md`
-   (or your harness's skill location). Replace the placeholders above with your own
-   GitHub user, fork org, and git email.
+1. **Drop the skill in.** Copy `SKILL.md`, `pr-report-contract.md`, and
+   `issue-filing-contract.md` into `.claude/skills/burn-usage/` (or your harness's
+   skill location) **together, in the same directory** — `SKILL.md` references the
+   two contracts by relative filename, so they need to stay alongside it. Replace
+   the placeholders above with your own GitHub user, fork org, and git email.
 2. **Wire the scripts.** Put `scripts/` somewhere your sessions can invoke them and
    update the `scripts/...` references in `SKILL.md` to the absolute paths you chose.
    All three are stdlib-only Python 3; `scout.py` and `notif-watch.py` need the `gh`
