@@ -66,16 +66,24 @@ def save_cursor(cursor: dict) -> None:
 
 
 def fetch() -> list:
-    proc = subprocess.run(
-        ["gh", "api", "notifications?all=true&per_page=50"],
-        capture_output=True, text=True, timeout=60,
-    )
+    try:
+        proc = subprocess.run(
+            ["gh", "api", "notifications?all=true&per_page=50"],
+            capture_output=True, text=True, timeout=60,
+        )
+    except subprocess.TimeoutExpired:
+        print("WARN notification fetch timed out after 60s", file=sys.stderr)
+        return []
+    except OSError as exc:
+        print(f"WARN notification fetch failed: {exc}", file=sys.stderr)
+        return []
     if proc.returncode != 0:
         print(f"WARN gh api failed: {proc.stderr.strip()[:200]}", file=sys.stderr)
         return []
     try:
         return json.loads(proc.stdout)
-    except json.JSONDecodeError:
+    except json.JSONDecodeError as exc:
+        print(f"WARN notification fetch returned invalid JSON: {exc}", file=sys.stderr)
         return []
 
 

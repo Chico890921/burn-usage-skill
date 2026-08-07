@@ -34,7 +34,11 @@ So: if the stored access token is still valid we use it as-is (no network); if i
 is stale we refresh from the refresh_token and atomically rewrite the credential
 file (temp + os.replace, 0600 preserved) with the rotated access_token +
 refresh_token + new expiry — identical to what kimi writes on its own runs, so the
-file always holds a live refresh token for whoever reads it next.
+file always holds a live refresh token for whoever reads it next. The atomic
+rewrite is also what keeps a concurrent kimi run from ever reading a torn file.
+Not refreshing here is not a safe default: the Kimi access token lives ~15 min
+(expires_in 900), so a read-only query would fail every time unless an unrelated
+kimi session happened to run in the last quarter hour.
 
 The Claude side works the same way and for the same reason: its OAuth access token
 (in ~/.claude/.credentials.json -> claudeAiOauth, expiresAt in ms) lasts ~8h and
@@ -51,8 +55,12 @@ Pace ceiling: alongside each utilization %, the output shows the MAX % you could
 be at right now under a constant, linear burn across the whole window — i.e. the
 fraction of the window already elapsed. Stay at/below it and the quota lasts to
 the reset; exceed it ("OVER PACE") and you are ahead of a linear burn and will
-exhaust the window early. This is exactly the difference from the passive hook:
-the hook reports where you ARE, this also reports the max where you SHOULD be.
+exhaust the window early. For an OVER PACE window the flag also carries
+"on pace in T" — the coast-to-on-pace time: if all burn STOPS now, how long
+until the rising linear pace line catches back up to the current utilization
+(always before the reset, since utilization <= 100%). This is exactly the
+difference from the passive hook: the hook reports where you ARE, this also
+reports the max where you SHOULD be and how long a pause takes to get there.
 Window lengths: every window is a fixed window that resets at its reset timestamp
 (Kimi's work the same as Claude's). Claude 5h & weekly are fixed by key name;
 Kimi's 5h comes from its window.duration; Kimi's longer "usage" block is the
@@ -66,7 +74,7 @@ Flags:
   (default)       query both
   --json          emit a JSON object instead of human-readable lines
   --quiet         suppress per-account error lines (still exits non-zero on
-                  total failure)
+                  any requested-account failure)
 
 Exit status: 0 if every requested account was queried successfully; 1 if any
 requested account failed (missing creds, HTTP error, unexpected payload).
@@ -134,6 +142,17 @@ KIMI_CACHE = os.path.join(TEMPDIR, ".claude_kimi_usage_cache.json")
 CACHE_TTL = 30
 
 
+def _fmt_dur(secs):
+    """Compact d/h/m duration string from a second count (e.g. '3d1h', '2h05m',
+    '44m') — the shared time-delta rendering used for both time-to-reset and the
+    coast-to-on-pace estimate."""
+    secs = max(0, int(secs))
+    d, rem = divmod(secs, 86400)
+    h, rem = divmod(rem, 3600)
+    m = rem // 60
+    return f"{d}d{h}h" if d else (f"{h}h{m:02d}m" if h else f"{m}m")
+
+
 def _reset_info(iso):
     """('2026-06-11 14:39 machine-local ...', '1h22m') from an API reset timestamp.
 
@@ -149,11 +168,7 @@ def _reset_info(iso):
     dt = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
-    secs = max(0, int((dt - datetime.now(timezone.utc)).total_seconds()))
-    d, rem = divmod(secs, 86400)
-    h, rem = divmod(rem, 3600)
-    m = rem // 60
-    dur = f"{d}d{h}h" if d else (f"{h}h{m:02d}m" if h else f"{m}m")
+    dur = _fmt_dur((dt - datetime.now(timezone.utc)).total_seconds())
     label = dt.astimezone().strftime("%Y-%m-%d %H:%M") + \
         " machine-local (already adjusted; use as-is, no tz conversion)"
     return label, dur
@@ -177,6 +192,31 @@ def _pace_pct(iso, window_secs):
     remaining = max(0.0, (dt - datetime.now(timezone.utc)).total_seconds())
     elapsed = max(0.0, window_secs - remaining)
     return min(100.0, elapsed / window_secs * 100.0)
+
+
+def _recover_dur(iso, window_secs, pct):
+    """Coast-to-on-pace time: if all burn STOPS now, how long until the linear
+    pace line (fraction of window elapsed) rises to meet the current utilization
+    `pct` — i.e. when you'd be back on pace. Returns a compact duration string
+    (via _fmt_dur), or None when you're already at/under pace (nothing to
+    recover) or the window length / reset timestamp is unknown (same guards as
+    _pace_pct).
+
+    The pace line reaches pct% when the elapsed fraction equals pct/100, i.e. at
+    elapsed = window_secs*pct/100; subtract the elapsed-so-far to get the wait.
+    Because pct <= 100 that target is always at/before the reset, so a coasting
+    window always returns to pace before it rolls over."""
+    if not window_secs or iso is None or str(iso).strip() in ("", "None"):
+        return None
+    dt = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    remaining = max(0.0, (dt - datetime.now(timezone.utc)).total_seconds())
+    elapsed = max(0.0, window_secs - remaining)
+    back = window_secs * (pct / 100.0) - elapsed
+    if back <= 0:
+        return None
+    return _fmt_dur(back)
 
 
 def _get(url, headers):
@@ -337,7 +377,10 @@ def query_claude():
         out[key] = {"pct": float(block["utilization"]),
                     "resets_at": at, "resets_in": dur,
                     "pace_pct": _pace_pct(block["resets_at"],
-                                          CLAUDE_WINDOW_SECS.get(key))}
+                                          CLAUDE_WINDOW_SECS.get(key)),
+                    "recover_in": _recover_dur(block["resets_at"],
+                                               CLAUDE_WINDOW_SECS.get(key),
+                                               float(block["utilization"]))}
     # Model- or surface-SCOPED caps live ONLY in the limits[] array — the flat
     # five_hour/seven_day utilization fields above never carry them, and the
     # per-model seven_day_opus/seven_day_sonnet keys are null. A scoped weekly
@@ -361,7 +404,10 @@ def query_claude():
                        "pct": float(it.get("percent") or 0),
                        "resets_at": at, "resets_in": dur,
                        "pace_pct": _pace_pct(it.get("resets_at"),
-                                             group_secs.get(group))})
+                                             group_secs.get(group)),
+                       "recover_in": _recover_dur(it.get("resets_at"),
+                                                  group_secs.get(group),
+                                                  float(it.get("percent") or 0))})
     if scoped:
         out["_scoped"] = scoped
     if age:
@@ -554,9 +600,13 @@ def query_kimi():
     w_win = _kimi_window_secs(wk.get("window") or {}) or KIMI_WEEKLY_SECS
     out = {}
     out["five_hour"] = {"pct": _kimi_pct(d), "resets_at": s_at, "resets_in": s_dur,
-                        "pace_pct": _pace_pct(d["resetTime"], s_win)}
+                        "pace_pct": _pace_pct(d["resetTime"], s_win),
+                        "recover_in": _recover_dur(d["resetTime"], s_win,
+                                                   _kimi_pct(d))}
     out["weekly"] = {"pct": _kimi_pct(wk), "resets_at": w_at, "resets_in": w_dur,
-                     "pace_pct": _pace_pct(wk["resetTime"], w_win)}
+                     "pace_pct": _pace_pct(wk["resetTime"], w_win),
+                     "recover_in": _recover_dur(wk["resetTime"], w_win,
+                                                _kimi_pct(wk))}
     if age:
         out["_stale_age"] = age
     return out
@@ -577,10 +627,13 @@ def _table_rows(account, res):
     name = account + (f" (cached {stale}s)" if stale else "")
     rows = []
     for label, key in (("5h", "five_hour"), ("7d", "weekly")):
-        w = res[key]
+        w = res.get(key)
+        if not isinstance(w, dict):
+            continue
         pace = w.get("pace_pct")
-        flag = ("OVER PACE" if pace is not None and w["pct"] > pace + 0.5
-                else "")
+        rec = w.get("recover_in")
+        flag = ("OVER PACE" + (f" (on pace in {rec})" if rec else "")
+                if pace is not None and w["pct"] > pace + 0.5 else "")
         rows.append((name, label, f"{w['pct']:.0f}%",
                      "—" if pace is None else f"{pace:.0f}%",
                      str(w["resets_at"]).replace(_TZ_NOTE, ""),
@@ -588,8 +641,9 @@ def _table_rows(account, res):
         name = ""
     for sc in res.get("_scoped") or []:
         pace = sc.get("pace_pct")
-        flag = ("OVER PACE" if pace is not None and sc["pct"] > pace + 0.5
-                else "")
+        rec = sc.get("recover_in")
+        flag = ("OVER PACE" + (f" (on pace in {rec})" if rec else "")
+                if pace is not None and sc["pct"] > pace + 0.5 else "")
         rows.append((name, sc["label"], f"{sc['pct']:.0f}%",
                      "—" if pace is None else f"{pace:.0f}%",
                      str(sc["resets_at"]).replace(_TZ_NOTE, ""),
@@ -610,14 +664,15 @@ def _render_table(rows):
         out.append("  ".join(cells).rstrip())
     out.append("")
     out.append("* max = utilization ceiling if burning at a constant rate; "
-               "OVER PACE = above it (will exhaust before the reset). "
-               "— = window length unknown.")
+               "OVER PACE = above it (will exhaust before the reset); "
+               "'on pace in T' = if burn stops now, the pace line catches up to "
+               "current usage in T. — = window length unknown.")
     out.append("reset times are machine-local (already adjusted; "
                "use as-is, no tz conversion).")
     return "\n".join(out)
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(
         description="Query Claude and/or Kimi account rate-limit utilization.")
     g = ap.add_mutually_exclusive_group()
@@ -629,7 +684,7 @@ def main():
                     help="emit a JSON object instead of human-readable lines")
     ap.add_argument("--quiet", action="store_true",
                     help="suppress per-account error lines")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     want_claude = not args.kimi
     want_kimi = not args.claude
@@ -660,8 +715,8 @@ def main():
         if rows:
             print(_render_table(rows))
 
-    sys.exit(1 if errors else 0)
+    return 1 if errors else 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

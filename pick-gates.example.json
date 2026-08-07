@@ -1,0 +1,17 @@
+{
+  "dormant_days": 180,
+  "blocked": {
+    "example-owner/example-repo": {
+      "reason": "maintainer asked us to slow down — whole-repo freeze, finish what's open and take nothing new",
+      "until": null
+    },
+    "other-owner/other-project": {
+      "reason": "rejected AI-assisted work mid-review — respectful drop, do not re-probe",
+      "until": null
+    },
+    "third-owner/paused-project": {
+      "reason": "queue looked undeliverable on first probe; re-evaluate after the date passes",
+      "until": "2026-09-01"
+    }
+  }
+}
