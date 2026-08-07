@@ -55,6 +55,8 @@ scripts have no third-party Python dependencies.
 
 ```bash
 python3 scripts/scout.py --help        # candidate-repo discovery sweep
+python3 scripts/impact-picks.py --help # rank warm repos by your track record
+python3 scripts/pick-next.py --help    # the gate-walking picker (never bypassed)
 python3 scripts/notif-watch.py         # notification watcher (per-thread cursor)
 python3 scripts/usage_query.py         # Claude/Kimi quota + pace readout
 ```

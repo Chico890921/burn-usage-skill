@@ -19,8 +19,12 @@ harness (e.g. Claude Code) where a **lead** session dispatches **implementer** a
 | `issue-filing-contract.md` | The fixed section order and semantics every filed issue must follow — read in full before filing any issue. |
 | `agents/adversary.md` | The adversarial-verifier persona: judges ONE claim and tries to refute it, returning refuted / survives / uncertain with evidence. Register it as an agent definition, or feed it to a second CLI agent via its persona/agent-file flag. |
 | `scripts/scout.py` | Find freshly-active ~0–20⭐ repos with specific good-first-issues and no stale-external-PR rot. Read-only. |
+| `scripts/impact-picks.py` | Build the ranked warm-repo list from your merge record (share-of-contribution across merged PRs and closed issues). Feeds the picker. |
+| `scripts/pick-next.py` | The gate-walking repo picker: re-ranks, then walks the list gate by gate (manual block, archived, empty queue, dormant, PR cap) with evidence for every skip, stopping at the first candidate. Never bypassed (§B1). |
+| `pick-gates.example.json` | Template for the picker's gates file — the manual block list plus the dormancy threshold. |
+| `templates/` | Skeletons for the per-repo and per-human reference notes and the per-repo review-feedback log (§B9). |
 | `scripts/notif-watch.py` | The sole standing watcher: polls GitHub notifications with its own per-thread cursor, emits one line per updated thread. |
-| `scripts/usage_query.py` | On-demand quota utilization for Claude and/or Kimi, with a constant-burn "pace ceiling" so you know the moving target. |
+| `scripts/usage_query.py` | On-demand quota utilization for Claude and/or Kimi, with a constant-burn "pace ceiling" so you know the moving target — and, when you're over it, the coast-back-to-pace time (`on pace in T`). |
 | `LICENSE` | MIT. |
 
 ## Placeholder legend
@@ -49,12 +53,19 @@ harness (e.g. Claude Code) where a **lead** session dispatches **implementer** a
    owner login per line, lowercase) listing your own account/orgs plus anything you've
    already probed, frozen, or dropped — keeping it current is what stops the scout
    re-surfacing repos you've dispatched. Override the path with `SCOUT_EXCLUDE_FILE`.
-4. **Run the watcher.** Start `notif-watch.py` under your harness's persistent
+4. **Seed the pick gates.** `cp pick-gates.example.json ~/.burn-usage/pick-gates.json`
+   and replace the example entries as real blocks accrue (override the path with
+   `PICK_GATES_FILE`). The picker re-ranks via the sibling `impact-picks.py` by
+   default; if you keep your own ranked list elsewhere, point
+   `PICK_NEXT_RERANK_CMD` at whatever regenerates it.
+5. **Run the watcher.** Start `notif-watch.py` under your harness's persistent
    background mechanism at session start; it seeds silently on cold start and then
    emits `NOTIF ...` lines you fetch and act on. State lives under `~/.burn-usage/`
    (override with `BURN_USAGE_STATE_DIR`).
-5. **Check pace.** `usage_query.py` prints a `max*` column — the utilization you'd be
-   at under a constant linear burn. Stay near it; being *under* means dispatch more.
+6. **Check pace.** `usage_query.py` prints a `max*` column — the utilization you'd be
+   at under a constant linear burn. Stay near it; being *under* means dispatch more,
+   and an OVER PACE flag carries `on pace in T` — how long a full pause takes to get
+   back to the line.
    It reads standard Claude Code (`~/.claude/.credentials.json`) and, optionally,
    kimi-cli (`~/.kimi-code/...`) credentials; use `--claude` if you only run one.
 

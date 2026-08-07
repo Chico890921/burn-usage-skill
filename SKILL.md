@@ -114,6 +114,12 @@ unclaimed, well-specified issues in repos that answer.
   Usage-monitoring tooling can print exactly how long that takes — that duration is
   the length of the hold, NOT the time to reset, and the two can differ by hours.
   Never read "over pace" as a lockout until reset.
+- **Decide from the query tool, not from harness nudges.** Before any proactive
+  pick, run `scripts/usage_query.py` and compare `used` to `max*` on BOTH the
+  short rolling window and the weekly one — the tighter binds. That readout is
+  the usage evidence. Limit warnings emitted passively by hooks or the harness
+  describe a moment, not a pace; never let one talk you out of a pick the query
+  says you can afford, or into one it says you can't.
 - **The over-pace hold governs PROACTIVE dispatch only.** New picks, new probes and
   speculative verification stand down; answering a maintainer, a review round on an
   open PR, and watching CI on work already shipped are committed obligations and
@@ -172,7 +178,9 @@ out, not the reflex.
 Keep your own ranked list of proven-active repos — ordered by your actual track record in each
 (a share-of-contribution or merge-rate figure works well). Read it live every time you pick; don't
 work from a copy pasted into this file, since it moves as work lands and a stale snapshot goes
-wrong within days. **The reasoning: these are the repos that have already disproved the recurring
+wrong within days. `scripts/impact-picks.py` builds this list live from your merge record and
+`scripts/pick-next.py` walks it gate by gate (§B1) — read it through the tooling, never from a
+stale snapshot. **The reasoning: these are the repos that have already disproved the recurring
 failure mode of picking a repo that looks healthy and never responds, or one that turns out to ban
 AI, or one whose queue is undeliverable** — a warm repo has already cleared all of that with actual
 merges. A cold probe starts at zero by definition and re-runs the whole gamble.
@@ -239,7 +247,7 @@ issue. **Lead verification is the only quality gate** (0 rejections across ~40 P
 
 ## How a unit of work flows
 
-Pick (§B1) → policy-verify the repo (§B1) → claim by commenting, if at all (§B1) → brief
+Pick (`scripts/pick-next.py`, §B1) → policy-verify the repo (§B1) → claim by commenting, if at all (§B1) → brief
 (§B2) → adversary-verify (§B3) → ship: check the author, push, open the PR from your fork
 (§B4) → watch CI to a terminal state (§B5) → answer reviews (§B11) → bookkeeping:
 post-merge sweep, prune, refresh references, file findings upstream (§B7, §B9, §B10).
@@ -392,6 +400,43 @@ references, an old handoff), here is where each moved in this A/B/C restructure:
 - **"Unfinished" is not "broken."** Missing lang keys, absent assets, or stub handlers on
   an in-progress feature can be entirely deliberate. Ask before filing.
 
+### The gate-walking picker — `scripts/pick-next.py`, never bypassed
+
+**Always pick with `python3 scripts/pick-next.py`. Never hand-pick from the list.**
+The picker re-ranks your warm repos (via `scripts/impact-picks.py`, or any ranker you
+wire in with `--rerank-cmd`), then walks the ranked list gate by gate — manual block,
+archived, empty queue, dormant, PR cap — printing the evidence for every skip, and
+stops at the first CANDIDATE.
+
+Why it is never bypassed, in either direction:
+
+- **Ranking alone skips every recorded gate.** The ranker resolves an ORDER; the
+  gates carry what you already learned — freezes, policy drops, caps in force.
+  Dispatching off the ranked list's top entry directly was tried, and it silently
+  dispatched into a repo with a recorded block.
+- **Hand-picking is the same failure with extra steps.** If the walk gates a repo
+  you wanted, record why in the gates file — that makes the reason durable and
+  auditable — instead of routing around the gate.
+
+The gates file (`pick-gates.json`; copy `pick-gates.example.json` to
+`~/.burn-usage/pick-gates.json` and edit, or point `--gates` at your drive repo):
+
+```json
+{
+  "dormant_days": 180,
+  "blocked": {
+    "owner/repo": {"reason": "...", "until": "2026-09-01 or null"}
+  }
+}
+```
+
+- `blocked` is the MANUAL gate, evaluated first. `until` is an ISO date; past it the
+  block expires and the later gates still run.
+- **Never hand-write a `blocked` entry for the PR cap** — the walk computes it live
+  (3 open of yours, or 1 while the repo is unproven), and a manual entry never
+  expires.
+- Every entry needs a real `reason`; it is printed verbatim as skip evidence.
+
 ### The policy-verification agent pass (before committing to a repo)
 
 **Policy verification is a JUDGMENT-CAPABLE AGENT job — never a substring grep.**
@@ -532,6 +577,11 @@ templating loses the per-repo base branch/gates/paths. Past briefs are good temp
 - **Add the identity check to the brief:** "verify `git log -1 --format='%an <%ae>'` shows
   your machine's default identity before committing; if not, `git commit --amend
   --reset-author`."
+- **Every agent reports to a FILE at a path you name in the brief** — the full
+  report lives there; its final message may be just the completion declaration.
+  Never ask for an inline report: depending on the harness, only the final message
+  comes back from a dispatched agent, and a protocol-mandated status line carries
+  no content. The file is the deliverable; the message is the doorbell.
 
 **Open-ended briefs (survey / research / audit / "find all X") need four extra things.**
 Implementation briefs self-terminate — "the fix is done" is a defined stop. Surveys have no
@@ -548,6 +598,40 @@ natural stop, so the brief must supply one:
 - **Design for the output volume.** A fan-out's results have to be aggregatable — a run that
   finishes every agent and then dies ingesting its own result produced nothing.
 
+### Concurrency — background every dispatch, tier by lane utilization
+
+The lead's main loop is the notification feed: it stays free to answer maintainers
+while implementers and verifiers run. So dispatches run in the BACKGROUND under your
+harness's tracked-background mechanism; a verdict arrives as the completion
+notification plus the named report file. What still holds: nothing ships on an
+implementer's own report — the adversary gates every push, and a push never proceeds
+on a relayed claim of a verdict.
+
+Cap concurrent runs PER LANE on that lane's own utilization (the higher of the
+short-window and weekly figures from `scripts/usage_query.py` binds):
+
+| lane utilization | max concurrent runs on that lane |
+|---|---|
+| under 80% | 3 |
+| 80–85% | 2 |
+| 85% and above | 1 |
+
+The tier is a cap, not a target — the ceiling above it is how many diffs you can
+verify, push, watch to green CI, and defend in review. Roughly six concurrent agent
+runs against one account has produced an API request-rate (429) error; these tiers
+sit below that band and are not argued upward.
+
+Hard preconditions at any tier:
+
+- **Disjoint working roots** — each run gets its own top-level directory and
+  touches nothing outside it; two runs sharing a clone collide on the editable
+  install and each other's venv.
+- **The verifier counts as one of the concurrent runs.** It works inside the
+  implementer's clone and mutates production files. Let it finish before
+  dispatching the fix it asked for, or give the fix its own clone. A push sharing
+  a clone with a live verifier proves HEAD clean with `git show HEAD:<path>`,
+  never `git status`.
+
 ## B3. Verifying an agent's work (lead reads the verdict; the verifier does the runs)
 
 Brief the adversarial verifier into the implementer's clone with a checklist: read the full
@@ -557,6 +641,29 @@ commit/trailer. It returns verdicts + log paths.
 **The verifier persona ships with this repo: `agents/adversary.md`.** Register it as an agent
 definition if your harness has one, or point a second CLI agent's persona/agent-file flag at it.
 Its header comment records what was deliberately left out and why.
+
+**The verdict contract is SHIP / FIX-FIRST.** A FIX-FIRST kicks the work back:
+dispatch a fix implementer with the findings (the verifier's report names them),
+and the fix gets its own verification pass — delta-scoped to what changed plus the
+findings' closure — before anything pushes. The loop repeats until a verifier says
+SHIP. A fix never ships on the fixer's own word either.
+
+**Order inside a verification pass: independent review FIRST, then the recurrence
+checks.** The verifier reads the full diff and re-runs the named mutations unaided
+and writes its verdict to its report file; ONLY THEN does it read the repo's
+review-feedback log (§B9) and check this diff against past maintainer findings on
+that repo, APPENDING the outcome to the report — never overwriting. Reading the log
+first anchors the review to past failures; an appended file keeps the unaided
+verdict on record beside the aided one. **If the repo has no feedback entries yet
+when a verifier would be dispatched, backfill the log FIRST** — fetch the repo's
+feedback rounds on your PRs so far and log them, then dispatch. The recurrence pass
+is only as good as the log's coverage of that repo.
+
+**Every `path:line` headed for a public artifact needs a CITATIONS block** — the
+verbatim command and its output resolving it against the repo's DEFAULT branch. A
+verifier that asserts a file or line without the transcript gets it struck or sent
+back; a citation that only exists in your own unmerged PR is not a fact about their
+repo.
 
 Three things decide whether the verify step is worth its cost:
 
@@ -720,6 +827,55 @@ asserting a fact you didn't check.
   *locally verified, CI awaiting maintainer approval*. Check:
   `gh api "repos/<R>/actions/runs?branch=<b>" --jq '.workflow_runs[] | "\(.name) \(.conclusion) head=\(.head_sha[0:8])"'`.
 
+### Big suites run on GitHub runners, not on your box
+
+**Do not run a target repo's full build or test suite locally.** A big suite costs
+disk, CPU and wall-clock — and on a box that serves anything else, a full-workspace
+build can fill the volume and take the other services down with it (seen: a ~130-crate
+Rust workspace build did exactly that). The verification belongs on a runner: push
+the branch to YOUR fork and make the upstream's own CI run there — the maintainer's
+workflow definition, your minutes, before anyone upstream sees a thing.
+
+**Pushing a feature branch alone usually triggers nothing.** Most CI is declared
+`on: pull_request` plus `push: branches: [main]`, so a branch push fires no
+workflow. Two ways through, in order of preference:
+
+1. **Temporary `workflow_dispatch`.** Add `workflow_dispatch:` to the workflow's
+   `on:` in a commit on the branch, `gh workflow run` it, read the result, then
+   **amend that commit to drop the edit and force-push**. The branch that reaches
+   the maintainer carries no trace of it. The tested tree differs from the shipped
+   tree only by a workflow file — never by product code — so the verification
+   still stands.
+2. **Self-PR inside your fork** (fork `main` ← fork `feat/x`) when the workflow has
+   a `pull_request` trigger. Invisible upstream, but noisier than option 1.
+
+Preconditions and traps:
+
+- **Actions must be enabled on the fork, and the GET LIES.** GitHub disables
+  inherited workflows on a fork that contained workflow files ("Workflows aren't
+  being run on this forked repository"). The fix is
+  `gh api -X PUT repos/<FORK_ORG>/<repo>/actions/permissions -F enabled=true`.
+  `GET .../actions/permissions` can report `enabled=true` while workflows are still
+  blocked — seen live: a fork read `enabled=true` with ZERO workflows listed, then
+  listed them as `active` immediately after the PUT. Issue the PUT regardless of
+  what the GET says.
+- **The real diagnostic is `gh workflow list --repo <fork> --all`.** An empty list
+  on a fork that HAS `.github/workflows/*` files means the interstitial is still in
+  place. Files present + workflows listed = ready.
+- **The PUT is necessary but not always sufficient.** In the same sweep, some forks
+  registered their workflows at once while others stayed empty with `enabled=true`
+  and workflow files present. Cause not established — do not assume the PUT worked;
+  re-list, and if still empty expect to need a push to the fork or a wait before
+  the workflows register.
+- **Distinguish "failed for lack of secrets" from "our code is broken".** Inherited
+  workflows that need upstream secrets fail at startup on a fork (`startup_failure`)
+  and mean nothing about the change. Read which job failed and why before treating
+  red as a defect.
+- **Disable the inherited workflows you are not using** if they generate noise or
+  burn minutes; keep only the one you are driving.
+- The local ceiling stays a single package's check/tests — enough to iterate on,
+  never the full workspace.
+
 ## B6. Disclosure — the only two surfaces
 
 **Disclose AI assistance ONCE — the PR footer + the `Co-Authored-By` trailer on each commit are
@@ -751,6 +907,15 @@ verbatim** — file the issue FIRST, then list it. That is what mechanically end
 PR bodies (§B10). Caveats about your own fix belong in `Follow-ups / Known Limitations`, which does
 not waive filing anything that is a real defect in their repo.
 
+**Everything a maintainer reads is the LEAD's prose.** PR bodies, issue bodies and
+review replies are written by the lead from the agents' evidence — never delegated
+to an agent, never pasted through from a report.
+
+**No battle logs in delivered artifacts.** A PR body, issue, or comment carries the
+results and the non-obvious decisions — not the investigation's travelogue, failed
+attempts, or verification narration. What changed, why, and the calls a reader
+couldn't infer; the rest is your process, not their reading material.
+
 ## B7. Post-merge sweep — 60 seconds after ANY of your PRs merges
 
 A merge changes the base every sibling PR is tested against.
@@ -763,6 +928,11 @@ A merge changes the base every sibling PR is tested against.
 
 ## B8. Notification triage
 
+- **Every `gh api` read carries `-H "Cache-Control: no-cache"`** — full fresh,
+  never a cached read. GitHub's edge serves stale PR state (merged PRs have read
+  back OPEN for 1–2h post-merge), and a stale fetch silently flips a verdict:
+  self-echo checks, merged-state re-verification, review-round reads. No
+  exceptions for "cheap" calls — the header costs nothing.
 - **A standing notification watcher should be the SOLE standing GitHub watcher at session
   start** (`scripts/notif-watch.py` — see the README for the mechanics of running it under
   your harness's persistent-background feature). It polls `gh api "notifications?all=true"`
@@ -841,6 +1011,17 @@ A merge changes the base every sibling PR is tested against.
   probes still awaiting a response. **One reference file per specific human** observed
   acting. Read the relevant file BEFORE opening anything in a known repo — freezes and
   traps live there.
+- **One review-feedback log per repo** (`review-references/`; format and an invented
+  example in `templates/review-references.md`). One short entry per maintainer
+  feedback round on your PRs — a CHANGES_REQUESTED review, a load-bearing comment
+  (a correction, a constraint, a "next time" note), or a nitpick worth not
+  repeating. Each entry is three lines: **Asked** (what the maintainer requested),
+  **Miss** (what you shipped wrong), **Lesson** (the check that would have caught
+  it) — the failure and the learning point, no narration. The verifier reads the
+  repo's entries as its recurrence checklist (§B3): past feedback is the record of
+  how this maintainer has already caught you. Keep entries for misses you have
+  since fixed — negative knowledge is knowledge, and a deleted entry is a lesson
+  you will pay for twice.
 - **Every entry carries a `last-verified:` date, and activity decays.** Update the
   timestamp on fresh activity. An entry older than ~30 days is a hypothesis — re-verify
   before investing (recent commits, `gh search prs --repo X --merged --limit 5`). A repo
@@ -1024,6 +1205,9 @@ is the new session working.
    and kill the session issuing the command, or sweep up another agent's process host-wide), decide
    deliberately whether it's still alive, then kill it in a second, separate call before launching
    its own. An absent predecessor watcher means kill nothing and just launch yours.
+   A watcher's lifetime is its session's: watcher task ids named in a handoff
+   document are already dead — they are things to RELAUNCH, never live state to
+   verify.
 5. After spawning, the old session stops dispatching (babysit only what's mid-flight, then idle).
 
 **End-of-wave sequence, complete:** ship + watch CI → usage check (`scripts/usage_query.py`; below
@@ -1054,6 +1238,13 @@ lives at the `§` pointer.
 
 ## C2. Picking and claiming
 
+- **NEVER bypass the picker** — not by dispatching off the ranked list's top entry
+  directly (that skips every recorded gate; a recorded block was bypassed exactly
+  this way), and not by hand-picking. If the walk gates a repo you wanted, record
+  why in the gates file instead of routing around the gate. (§B1)
+- **NEVER hand-write a gates-file `blocked` entry for the PR cap** — the walk
+  computes the cap live (3 open, 1 if unproven), and a manual entry never expires.
+  (§B1)
 - **NEVER ask for an assignment. NEVER comment asking to be assigned.** A repo that *requires*
   waiting for one gets **DROPPED entirely** — otherwise the drive stalls behind someone else's
   queue and the capacity is dead. (§B1)
@@ -1143,6 +1334,12 @@ lives at the `§` pointer.
   contract, and a pre-resolved method.** "As many as you can" reads bounded and isn't.
 - **NEVER make an agent do expensive per-item verification across a whole survey.** Rank cheap,
   verify lazily on the queue. Cost must scale with items you act on. (§B1)
+- **NEVER ask an agent for an inline report.** Brief a report FILE path instead — the
+  final message is protocol, not content, and depending on the harness it may be the
+  only thing that comes back. (§B2)
+- **NEVER run two agent dispatches against the same working root** — disjoint
+  top-level directories per run; a shared clone collides on the editable install and
+  each other's venv, and the verifier counts as one of the concurrent runs. (§B2)
 
 ## C4. Verification
 
@@ -1191,6 +1388,13 @@ lives at the `§` pointer.
 - **NEVER trust a check you ran before the event you are checking for.** A "0 inline comments" read
   taken before a bot submitted its review is not still true after the review lands. Re-read after
   any `updatedAt` movement; a stale read asserted confidently is worse than no read.
+- **NEVER ship a fix on the fixer's own word.** A FIX-FIRST verdict kicks the work
+  back to a fix implementer, and the fix gets its own delta-scoped verification
+  pass — what changed plus the findings' closure — before anything pushes. The loop
+  repeats until a verifier says SHIP. (§B3)
+- **NEVER cite a `path:line` in a public artifact without its CITATIONS block** —
+  the verbatim command and output resolving it against the repo's DEFAULT branch.
+  No transcript, no citation. (§B3)
 
 ## C5. PRs and CI
 
@@ -1215,6 +1419,15 @@ lives at the `§` pointer.
   checks pass and make it look green at a glance. Equally, **never chase first-time-contributor
   `action_required` / "no checks reported" / `UNSTABLE` as a failure.** (§B5)
 - **NEVER read `mergeable: UNKNOWN` as "fine"** — GitHub is still computing. Poll. (§B7)
+- **NEVER run a target repo's full build or test suite on your own box** — push the
+  branch to your fork and run the upstream's CI there. A full-workspace build once
+  filled the machine's volume and took the box's other services down with it. (§B5)
+- **NEVER read `GET .../actions/permissions` as proof a fork's workflows are
+  enabled** — it can report `enabled=true` with zero workflows listed. Issue the
+  PUT regardless; `gh workflow list --repo <fork> --all` is the diagnostic. (§B5)
+- **NEVER treat a fork-CI `startup_failure` as your code being broken** — inherited
+  workflows that need upstream secrets fail at startup on a fork and mean nothing
+  about the change. Read which job failed and why. (§B5)
 
 ## C6. Notifications and comms
 
@@ -1258,6 +1471,13 @@ lives at the `§` pointer.
   and never paraphrase the title** — it is a pointer list, not a report. (§B6)
 - **NEVER let "it's a caveat about our own PR" stand in for filing it.** Disclosure and filing are
   separate; the caveat rule endorses the former and does not waive the latter.
+- **NEVER read GitHub state through a cached response** — every `gh api` read
+  carries `-H "Cache-Control: no-cache"`. The edge has served merged PRs back as
+  OPEN for 1–2h post-merge, and a stale read silently flips a verdict. (§B8)
+- **NEVER paste an agent's report into a PR body, issue body, or review reply** —
+  everything a maintainer reads is the lead's prose, written from the evidence.
+  And never ship a battle log: results and non-obvious decisions, not the
+  investigation's travelogue. (§B6)
 
 ## C7. Files and state
 
@@ -1271,7 +1491,8 @@ lives at the `§` pointer.
 - **NEVER record a guessed clock time in a reference file.** Every time comes from an API field or
   a log line, copied as UTC with a `Z`. Not worth fetching → record the date only. (§B9)
 - **NEVER delete a repo-reference entry because the repo went quiet** — note it; negative knowledge
-  is knowledge. And **never invest in an entry older than ~30 days without re-verifying it.** (§B9)
+  is knowledge. **The same holds for the review-feedback log: never delete an entry because you
+  fixed the miss.** And **never invest in an entry older than ~30 days without re-verifying it.** (§B9)
 - **NEVER open a PR without appending it to the watchlist in the same step.** A stale entry is
   harmless; a missing one is a silent gap. (§B9)
 - **NEVER delete a clone before verifying** `git status --porcelain` is clean AND the PR's
