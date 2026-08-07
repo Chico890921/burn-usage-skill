@@ -18,7 +18,14 @@ knowledge, and a deleted entry is a lesson you will pay for twice.
 - Lesson: <the check that would have caught it>
 ```
 
-## Example entry (invented)
+## Example entries (invented)
+
+## acme-widgets/frobnicator#127 — 2026-01-22 (nitpick, logged anyway)
+- Asked: rename the new `check` helper — this codebase reserves that name for
+  predicates returning bool.
+- Miss: a name imported by habit, against the project's naming convention.
+- Lesson: naming conventions are part of the gate set — grep the sibling
+  helpers before naming a new one.
 
 ## acme-widgets/frobnicator#112 — 2026-01-15 (CHANGES_REQUESTED)
 - Asked: the "skip empty input" guard was asserted only by a test that never

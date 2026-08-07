@@ -250,7 +250,8 @@ issue. **Lead verification is the only quality gate** (0 rejections across ~40 P
 Pick (`scripts/pick-next.py`, §B1) → policy-verify the repo (§B1) → claim by commenting, if at all (§B1) → brief
 (§B2) → adversary-verify (§B3) → ship: check the author, push, open the PR from your fork
 (§B4) → watch CI to a terminal state (§B5) → answer reviews (§B11) → bookkeeping:
-post-merge sweep, prune, refresh references, file findings upstream (§B7, §B9, §B10).
+log each feedback round (§A, the self-learning loop), post-merge sweep, prune,
+refresh references, file findings upstream (§B7, §B9, §B10).
 
 Two steps are cheap to skip and expensive to have skipped: the **policy-verification pass**
 before committing to a repo (a drop there is cheaper than a wasted dispatch and infinitely
@@ -317,6 +318,87 @@ this skill file does not. That single line earns its place; nothing else does.
 Practically: after a correction, edit the relevant section here, keep the *reasoning* and not just
 the rule (the reasoning is what makes it stick), and commit it with the work. Do not defer it to
 "later" — an uncaptured lesson is a repeat failure.
+
+## The self-learning loop — review feedback becomes a permanent check
+
+The section above is where lessons about the DRIVE go. This one is the loop for
+lessons about each PROJECT — the mechanism by which a maintainer's feedback on
+your work becomes a permanent check that stops the same mistake recurring.
+Without it the drive makes the same class of error forever; with it, every
+review round makes the drive measurably harder to fool on that repo.
+
+The general principle it instances: **a lesson that lives only in a conversation
+is lost when that conversation ends; a lesson written where the next run will
+read it is the only kind that compounds.** Sessions end, handoffs compress, and
+the agent that received the feedback is never the agent that next needs it. The
+log is the only channel that survives all of that.
+
+The loop, five steps:
+
+1. **Log every round of maintainer feedback on your work.** Not just formal
+   change requests — load-bearing comments (a correction, a constraint, a
+   "next time" note) and nitpicks too. One short entry per round, with a fixed
+   shape: **Asked** (what the maintainer requested) / **Miss** (what you shipped
+   wrong) / **Lesson** (the check that would have caught it). Terse — the
+   failure and the learning point, no narration; newest first. File format and
+   layout: `templates/review-references.md`.
+
+   **Log the nitpicks too — especially the nitpicks.** A nitpick is a cheap
+   signal of a project's taste, and taste is what gets a change merged. The
+   round that feels too small to record is exactly the one that teaches you how
+   this maintainer reads a diff.
+
+2. **Keep the log per-project**, beside your per-project and per-person
+   reference notes (§B9). Per-project, because the lessons are about that
+   project's gates, conventions, and maintainer — and because the log's reader
+   is always about to work on THAT project.
+
+3. **Before an independent verification pass is dispatched on that project,
+   the log is read and its lessons re-checked against the new work** — the
+   recurrence pass (§B3). Did this diff just do again the thing this project
+   already told you not to do? Past feedback is the checklist of how this
+   maintainer has already caught you.
+
+4. **An empty log is a reason to stop and fill it, not to skip the check.** If
+   a project has no entries when a verification pass would use one, backfill
+   FIRST — fetch that project's past feedback on your changes and write the
+   rounds up — then dispatch. The recurrence check is only as good as the log's
+   coverage of that project; running it against an empty log is a vacuous pass
+   that reads exactly like a real one.
+
+5. **The ordering is load-bearing: the unaided verdict comes FIRST, the
+   recurrence pass SECOND, and its outcome is APPENDED — never overwriting.**
+   The verifier reads the full diff and re-runs the named mutations on its own
+   and writes its verdict to its report file; ONLY THEN does it read the log
+   and check the diff against it. A reader who does not know why will
+   "simplify" this away, so: reading the log first anchors the reviewer to past
+   failures and biases what it looks for — it finds the old problem and misses
+   the new one. And appending keeps the unaided judgement on record next to the
+   aided one, so both stay visible and you can tell which found what.
+
+Two invented example entries — the shape is what matters:
+
+```
+## acme-widgets/frobnicator#127 — 2026-01-22 (nitpick, logged anyway)
+- Asked: rename the new `check` helper — this codebase reserves that name for
+  predicates returning bool.
+- Miss: a name imported by habit, against the project's naming convention.
+- Lesson: naming conventions are part of the gate set — grep the sibling
+  helpers before naming a new one.
+
+## acme-widgets/frobnicator#112 — 2026-01-15 (CHANGES_REQUESTED)
+- Asked: the "skip empty input" guard was asserted only by a test that never
+  fed empty input — pin the guard with an actual empty-file case.
+- Miss: the regression test proved the code path existed, not that it ran.
+- Lesson: a guard needs a test that fails when the guard is deleted — mutate
+  the property the test claims, not the easy one.
+```
+
+Where the loop sits in the flow: a review round arrives and is answered
+(§B8, §B11) → the round is logged (step 1) → the next verification pass on
+that project runs steps 3–5 as part of its dispatch (§B3). Entries are never
+deleted once the miss is fixed — negative knowledge is knowledge, and a deleted
+entry is a lesson you will pay for twice (§C7).
 
 ## Legacy rule-number index
 
@@ -648,16 +730,13 @@ and the fix gets its own verification pass — delta-scoped to what changed plus
 findings' closure — before anything pushes. The loop repeats until a verifier says
 SHIP. A fix never ships on the fixer's own word either.
 
-**Order inside a verification pass: independent review FIRST, then the recurrence
-checks.** The verifier reads the full diff and re-runs the named mutations unaided
-and writes its verdict to its report file; ONLY THEN does it read the repo's
-review-feedback log (§B9) and check this diff against past maintainer findings on
-that repo, APPENDING the outcome to the report — never overwriting. Reading the log
-first anchors the review to past failures; an appended file keeps the unaided
-verdict on record beside the aided one. **If the repo has no feedback entries yet
-when a verifier would be dispatched, backfill the log FIRST** — fetch the repo's
-feedback rounds on your PRs so far and log them, then dispatch. The recurrence pass
-is only as good as the log's coverage of that repo.
+**Every verification pass on a known repo ends with the recurrence pass from the
+self-learning loop (§A):** the unaided review is done and written down FIRST, then
+the repo's review-feedback log is read and its lessons re-checked against the new
+diff, the outcome APPENDED to the report — never overwriting. The ordering is
+load-bearing and easy to "simplify" away; the why lives in §A. **If the repo has
+no feedback entries yet, backfill the log FIRST, then dispatch** — the recurrence
+check is only as good as the log's coverage of that repo.
 
 **Every `path:line` headed for a public artifact needs a CITATIONS block** — the
 verbatim command and its output resolving it against the repo's DEFAULT branch. A
@@ -1011,17 +1090,13 @@ A merge changes the base every sibling PR is tested against.
   probes still awaiting a response. **One reference file per specific human** observed
   acting. Read the relevant file BEFORE opening anything in a known repo — freezes and
   traps live there.
-- **One review-feedback log per repo** (`review-references/`; format and an invented
-  example in `templates/review-references.md`). One short entry per maintainer
-  feedback round on your PRs — a CHANGES_REQUESTED review, a load-bearing comment
-  (a correction, a constraint, a "next time" note), or a nitpick worth not
-  repeating. Each entry is three lines: **Asked** (what the maintainer requested),
-  **Miss** (what you shipped wrong), **Lesson** (the check that would have caught
-  it) — the failure and the learning point, no narration. The verifier reads the
-  repo's entries as its recurrence checklist (§B3): past feedback is the record of
-  how this maintainer has already caught you. Keep entries for misses you have
-  since fixed — negative knowledge is knowledge, and a deleted entry is a lesson
-  you will pay for twice.
+- **One review-feedback log per repo** (`review-references/`; format in
+  `templates/review-references.md`) — the durable half of the self-learning loop
+  (§A): one short asked/miss/lesson entry per maintainer feedback round. Read the
+  repo's entries before opening anything new there; the verifier uses them as its
+  recurrence checklist (§B3). Keep entries for misses you have since fixed —
+  negative knowledge is knowledge, and a deleted entry is a lesson you will pay
+  for twice.
 - **Every entry carries a `last-verified:` date, and activity decays.** Update the
   timestamp on fresh activity. An entry older than ~30 days is a hypothesis — re-verify
   before investing (recent commits, `gh search prs --repo X --merged --limit 5`). A repo
