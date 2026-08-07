@@ -219,8 +219,7 @@ def main() -> int:
             "new adopter's starting point, not a malfunction. Until your\n"
             "first PRs merge, pick manually instead: run scout.py to find a\n"
             "freshly-active repo with a specific good-first-issue and work\n"
-            "that. To rank specific repos by hand in the meantime, pass\n"
-            "--repos-file (one owner/repo per line).",
+            "that. The ranked list takes over once a track record exists.",
             file=sys.stderr)
         return 2
 

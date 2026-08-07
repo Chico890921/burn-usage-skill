@@ -515,7 +515,7 @@ The gates file (`pick-gates.json`; copy `pick-gates.example.json` to
 - `blocked` is the MANUAL gate, evaluated first. `until` is an ISO date in
   `YYYY-MM-DD` form (copy the example above literally), or `null` for a block with no
   expiry; past the date the block expires and the later gates still run. A malformed
-  `until` fails the pick up front with an error naming the entry — never mid-walk.
+  `until` fails the pick with an error naming the entry — never mid-walk.
 - **Never hand-write a `blocked` entry for the PR cap** — the walk computes it live
   (3 open of yours, or 1 while the repo is unproven), and a manual entry never
   expires.

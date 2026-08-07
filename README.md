@@ -62,12 +62,14 @@ harness (e.g. Claude Code) where a **lead** session dispatches **implementer** a
    `PICK_GATES_FILE`). The picker re-ranks via the sibling `impact-picks.py` by
    default; if you keep your own ranked list elsewhere, point
    `PICK_NEXT_RERANK_CMD` at whatever regenerates it.
+
    **Cold start: the picker needs at least one merged PR of yours.** The ranked list
    is built from your track record, so with zero merged PRs `impact-picks.py` exits
    with "no warm repos found" and the picker has nothing to walk — that is every new
    adopter's starting point, not a malfunction. Until your first PRs merge, pick
    manually: run `scout.py`, choose a repo from its results, and work that. The picker
    takes over once a track record exists.
+
    The default re-rank is not free: every pick costs one `gh search` call plus two
    `gh ... list` calls per warm repo, so repeated picking in a session burns API
    rate-limit budget — expect it, and don't treat the picker as a free retry button.
