@@ -47,9 +47,13 @@ harness (e.g. Claude Code) where a **lead** session dispatches **implementer** a
    the placeholders above with your own GitHub user, fork org, and git email.
 2. **Wire the scripts.** Put `scripts/` somewhere your sessions can invoke them and
    update the `scripts/...` references in `SKILL.md` to the absolute paths you chose.
-   All three are stdlib-only Python 3; `scout.py` and `notif-watch.py` need the `gh`
-   CLI on `PATH`, authenticated as your contribution account (`gh auth login`).
-3. **Seed the scout exclusion list.** Create `~/.burn-usage/scout-exclude.txt` (one
+   All five are stdlib-only Python 3. Four of them — `scout.py`, `notif-watch.py`,
+   `impact-picks.py`, and `pick-next.py` — need the `gh` CLI on `PATH`, and it must be
+   **authenticated** as your contribution account, not merely installed: run
+   `gh auth login` (check with `gh auth status`) or every call fails with auth errors
+   that read like repo problems. Only `usage_query.py` works without `gh`.
+3. **Seed the scout exclusion list.** `mkdir -p ~/.burn-usage`, then create
+   `~/.burn-usage/scout-exclude.txt` (one
    owner login per line, lowercase) listing your own account/orgs plus anything you've
    already probed, frozen, or dropped — keeping it current is what stops the scout
    re-surfacing repos you've dispatched. Override the path with `SCOUT_EXCLUDE_FILE`.
@@ -58,6 +62,15 @@ harness (e.g. Claude Code) where a **lead** session dispatches **implementer** a
    `PICK_GATES_FILE`). The picker re-ranks via the sibling `impact-picks.py` by
    default; if you keep your own ranked list elsewhere, point
    `PICK_NEXT_RERANK_CMD` at whatever regenerates it.
+   **Cold start: the picker needs at least one merged PR of yours.** The ranked list
+   is built from your track record, so with zero merged PRs `impact-picks.py` exits
+   with "no warm repos found" and the picker has nothing to walk — that is every new
+   adopter's starting point, not a malfunction. Until your first PRs merge, pick
+   manually: run `scout.py`, choose a repo from its results, and work that. The picker
+   takes over once a track record exists.
+   The default re-rank is not free: every pick costs one `gh search` call plus two
+   `gh ... list` calls per warm repo, so repeated picking in a session burns API
+   rate-limit budget — expect it, and don't treat the picker as a free retry button.
 5. **Run the watcher.** Start `notif-watch.py` under your harness's persistent
    background mechanism at session start; it seeds silently on cold start and then
    emits `NOTIF ...` lines you fetch and act on. State lives under `~/.burn-usage/`

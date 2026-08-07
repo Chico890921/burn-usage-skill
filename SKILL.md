@@ -507,13 +507,15 @@ The gates file (`pick-gates.json`; copy `pick-gates.example.json` to
 {
   "dormant_days": 180,
   "blocked": {
-    "owner/repo": {"reason": "...", "until": "2026-09-01 or null"}
+    "owner/repo": {"reason": "...", "until": "2026-09-01"}
   }
 }
 ```
 
-- `blocked` is the MANUAL gate, evaluated first. `until` is an ISO date; past it the
-  block expires and the later gates still run.
+- `blocked` is the MANUAL gate, evaluated first. `until` is an ISO date in
+  `YYYY-MM-DD` form (copy the example above literally), or `null` for a block with no
+  expiry; past the date the block expires and the later gates still run. A malformed
+  `until` fails the pick up front with an error naming the entry — never mid-walk.
 - **Never hand-write a `blocked` entry for the PR cap** — the walk computes it live
   (3 open of yours, or 1 while the repo is unproven), and a manual entry never
   expires.
@@ -910,7 +912,7 @@ asserting a fact you didn't check.
 
 **Do not run a target repo's full build or test suite locally.** A big suite costs
 disk, CPU and wall-clock — and on a box that serves anything else, a full-workspace
-build can fill the volume and take the other services down with it (seen: a ~130-crate
+build can fill the volume and take the other services down with it (seen: a large
 Rust workspace build did exactly that). The verification belongs on a runner: push
 the branch to YOUR fork and make the upstream's own CI run there — the maintainer's
 workflow definition, your minutes, before anyone upstream sees a thing.

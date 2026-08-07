@@ -29,9 +29,11 @@ keeps each repo's single BEST score: a repo strong in two tables is strong
 for two reasons, and the best one already says how strong; summing would let
 two mediocre standings outrank one dominant position.
 
-Repos with more than --list-limit merged PRs or closed issues are marked
-"1000+" — their totals are truncated, so treat their share as approximate
-(the drive targets small repos, where this never binds).
+Each table is read with a single list call capped at 1000 entries, so a repo
+with more merged PRs or closed issues than that has its total truncated; such
+repos are listed under "truncated_totals" in the output file, and their share
+should be treated as approximate (the drive targets small repos, where this
+never binds).
 
 Exit codes: 0 ranked · 1 discovery failed · 2 no scoreable rows.
 
@@ -211,8 +213,15 @@ def main() -> int:
         repos = sorted(set(repos) | load_repos_file(args.repos_file))
     repos = [r for r in repos if r.split("/", 1)[0] != login]
     if not repos:
-        print("error: no warm repos found (no merged PRs of yours)",
-              file=sys.stderr)
+        print(
+            "error: no warm repos found — the ranked list is built from your\n"
+            "track record, and you have zero merged PRs yet. This is every\n"
+            "new adopter's starting point, not a malfunction. Until your\n"
+            "first PRs merge, pick manually instead: run scout.py to find a\n"
+            "freshly-active repo with a specific good-first-issue and work\n"
+            "that. To rank specific repos by hand in the meantime, pass\n"
+            "--repos-file (one owner/repo per line).",
+            file=sys.stderr)
         return 2
 
     with ThreadPoolExecutor(max_workers=POOL_SIZE) as pool:

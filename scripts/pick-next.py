@@ -74,6 +74,10 @@ GH_TIMEOUT = 60
 RERANK_TIMEOUT = 300
 
 
+class GatesError(Exception):
+    """The gates file is malformed — reported as a clean error, exit 2."""
+
+
 def gh_json(cmd):
     """Run a read-only gh command and return parsed JSON stdout."""
     proc = subprocess.run(
@@ -199,7 +203,21 @@ def load_gates(path):
             data = json.load(fh)
     except FileNotFoundError:
         return 180, {}
-    return int(data.get("dormant_days", 180)), data.get("blocked", {})
+    blocked = data.get("blocked", {})
+    # A malformed "until" must fail HERE, naming the entry — not later as a
+    # raw ValueError traceback from deep inside the gate walk.
+    for repo, entry in blocked.items():
+        until = entry.get("until")
+        if until is None:
+            continue
+        try:
+            date.fromisoformat(until)
+        except (TypeError, ValueError):
+            raise GatesError(
+                f"invalid \"until\" date for \"{repo}\" in {path}: "
+                f"{until!r} — expected ISO format \"YYYY-MM-DD\" "
+                f"(e.g. \"2026-09-01\") or null")
+    return int(data.get("dormant_days", 180)), blocked
 
 
 def rerank(picks_path, rerank_cmd):
@@ -232,8 +250,10 @@ def rerank(picks_path, rerank_cmd):
         argv, capture_output=True, text=True, timeout=RERANK_TIMEOUT,
     )
     if proc.returncode != 0:
+        # Keep the slice generous: the ranker's cold-start guidance (no warm
+        # repos yet -> what to do instead) must survive the relay intact.
         raise RuntimeError(
-            f"rerank failed: {proc.stderr.strip()[:300]}")
+            f"rerank failed:\n{proc.stderr.strip()[:1000]}")
 
 
 def main():
@@ -271,7 +291,11 @@ def main():
     if args.limit is not None:
         ranked = ranked[: args.limit]
 
-    dormant_days, blocked = load_gates(args.gates)
+    try:
+        dormant_days, blocked = load_gates(args.gates)
+    except GatesError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
     rows = []
     candidates = []
