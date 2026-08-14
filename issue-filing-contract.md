@@ -96,4 +96,39 @@ PR #217 — sync worker backoff fix
   that existed only in unmerged work, and an "N modules import X" claim that no module actually
   matched. Both were one cheap command from being caught before filing.)
 - **The filing rule (§B10 in the paired skill file) still decides WHETHER to file**; this contract
-  only decides the shape.
+  only decides the shape. The short form is inlined below so this contract stands alone.
+
+---
+
+## Whether to file
+
+**A discovered bug always gets filed upstream.** Never let a finding live only in a PR body, a
+report, or a commit message: those are places findings go to be forgotten, because nobody triages
+prose. The bug gets an issue.
+
+Before filing, three checks, one cheap query each:
+
+1. **Does it still exist on their default branch?** A bug found in a stale checkout, or one already
+   fixed since, costs the maintainer a read and returns nothing.
+2. **Is it already reported?** Search open AND closed issues. If an adequate report exists, that
+   issue IS the pointer — link it and move on. Filing a second converts your work into their
+   triage. Comment on theirs only if you have something their report lacks.
+3. **Is a fix already in flight?** Search open PRs. Being superseded by a *later* PR is fine; the
+   waste is opening one that duplicates a PR which already existed.
+
+Search your OWN prior filings first — the cheapest duplicate to avoid is one you filed yourself an
+hour ago.
+
+Then how you file depends on what the repo has shown you:
+
+- **Nothing of yours has landed there yet** — file the issue, and end it with an *offer* to send a
+  PR. Never request assignment, and never assume it.
+- **Work of yours has landed there** — file the issue AND open the PR referencing it, provided the
+  fix is within what you can actually run and verify. Outside that, file the issue alone.
+- **You have no disclosed artifact on that repo at all** — a standalone issue carries no disclosure
+  surface (this contract has no Footer section, and that is deliberate), so it must not be your
+  first contact. The issue goes up *with* the PR that carries the footer, never ahead of it. On a
+  repo where a disclosed artifact of yours already exists, file normally.
+
+A maintainer asking you to slow down or hold off defers the **PR**, never the issue. The finding is
+still worth recording for them; only your writing of the fix is paused.

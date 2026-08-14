@@ -1,13 +1,25 @@
 # review-references
 
-One short entry per maintainer feedback round on your PRs — a
+One short entry per maintainer feedback round on your PRs **or issues** — a
 CHANGES_REQUESTED review, a load-bearing comment (a correction, a constraint,
 a "next time" note), or a nitpick (they are a way to improve) — the failure
-and the learning point, no narration. The verifier reads the repo's entries
-before verifying; entries are its recurrence checks. Newest first.
+and the learning point, no narration. Newest first.
+
+**When the verifier reads this: AFTER its independent review, never before.**
+`SKILL.md` (§A, the self-learning loop, and §B3) sets that order and this file
+does not override it — the unaided verdict goes into the report first, then the
+entries here are checked against the diff and the outcome is APPENDED. Reading
+the log first anchors the reviewer to past failures: it finds the old problem
+and misses the new one.
 
 Keep entries for misses you have since fixed — negative knowledge is
 knowledge, and a deleted entry is a lesson you will pay for twice.
+
+**Backfilling is gated the same way re-reading old feedback is** (§B8): fill in a
+round when a fresh notification for that PR, or a human-directed inspection,
+authorizes reading it — not by sweeping a repo's whole feedback history on your
+own initiative. A verifier may proceed with the entries currently available, and
+records that older unnotified history was intentionally not swept.
 
 ## Format
 

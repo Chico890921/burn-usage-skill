@@ -20,8 +20,8 @@ harness (e.g. Claude Code) where a **lead** session dispatches **implementer** a
 | `agents/adversary.md` | The adversarial-verifier persona: judges ONE claim and tries to refute it, returning refuted / survives / uncertain with evidence. Register it as an agent definition, or feed it to a second CLI agent via its persona/agent-file flag. |
 | `scripts/scout.py` | Find freshly-active ~0–20⭐ repos with specific good-first-issues and no stale-external-PR rot. Read-only. |
 | `scripts/impact-picks.py` | Build the ranked warm-repo list from your merge record (share-of-contribution across merged PRs and closed issues). Feeds the picker. |
-| `scripts/pick-next.py` | The gate-walking repo picker: re-ranks, then walks the list gate by gate (manual block, archived, empty queue, dormant, PR cap) with evidence for every skip, stopping at the first candidate. Never bypassed (§B1). |
-| `pick-gates.example.json` | Template for the picker's gates file — the manual block list plus the dormancy threshold. |
+| `scripts/pick-next.py` | The gate-walking repo picker: re-ranks, then walks the list gate by gate (manual block, archived, empty queue, dormant, PR cap) with evidence for every skip, stopping at the first candidate. `--skip N` walks past candidates you are already working. Never bypassed (§B1). |
+| `pick-gates.example.json` | Template for the picker's gates file — the manual block list, the dormancy threshold, and the `proven_by` overrides that correct GitHub's undercount of landed work. |
 | `templates/` | Skeletons for the per-repo and per-human reference notes and the per-repo review-feedback log (§B9). |
 | `scripts/notif-watch.py` | The sole standing watcher: polls GitHub notifications with its own per-thread cursor, emits one line per updated thread. |
 | `scripts/usage_query.py` | On-demand quota utilization for Claude and/or Kimi, with a constant-burn "pace ceiling" so you know the moving target — and, when you're over it, the coast-back-to-pace time (`on pace in T`). |
@@ -59,7 +59,9 @@ harness (e.g. Claude Code) where a **lead** session dispatches **implementer** a
    re-surfacing repos you've dispatched. Override the path with `SCOUT_EXCLUDE_FILE`.
 4. **Seed the pick gates.** `cp pick-gates.example.json ~/.burn-usage/pick-gates.json`
    and replace the example entries as real blocks accrue (override the path with
-   `PICK_GATES_FILE`). The picker re-ranks via the sibling `impact-picks.py` by
+   `PICK_GATES_FILE`). A `proven_by` entry must carry an `evidence` URL showing the work
+   landed — the picker refuses the file otherwise, because that field exists to correct
+   GitHub's accounting, not to talk you past a cap. The picker re-ranks via the sibling `impact-picks.py` by
    default; if you keep your own ranked list elsewhere, point
    `PICK_NEXT_RERANK_CMD` at whatever regenerates it.
 
@@ -78,9 +80,12 @@ harness (e.g. Claude Code) where a **lead** session dispatches **implementer** a
    emits `NOTIF ...` lines you fetch and act on. State lives under `~/.burn-usage/`
    (override with `BURN_USAGE_STATE_DIR`).
 6. **Check pace.** `usage_query.py` prints a `max*` column — the utilization you'd be
-   at under a constant linear burn. Stay near it; being *under* means dispatch more,
-   and an OVER PACE flag carries `on pace in T` — how long a full pause takes to get
-   back to the line.
+   at under a constant linear burn. **Treat it as a target to reach or exceed, not a
+   ceiling to stay under**: below it you are under-spending, and the response is to
+   dispatch more in parallel and fan out across repos. An OVER PACE flag is not a stop
+   signal. What still binds is the global concurrency cap, one working root per run, an
+   adversary gating every push, and how many diffs you can actually verify, push, watch
+   to green CI and defend in review (§A, §B2).
    It reads standard Claude Code (`~/.claude/.credentials.json`) and, optionally,
    kimi-cli (`~/.kimi-code/...`) credentials; use `--claude` if you only run one.
 

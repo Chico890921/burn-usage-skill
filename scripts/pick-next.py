@@ -17,7 +17,12 @@ and stopping at the first that fires:
                 authenticated as) >= 3, or >= 1 when the repo is UNPROVEN
                 (0 of your PRs ever merged — "unproven, 1-PR probe limit").
                 Proven-vs-unproven is a MERGED-PR question, never an
-                open-PR one.
+                open-PR one. A repo listed in the gates file's "proven_by"
+                map counts as proven regardless of the merged count: a
+                maintainer who lands your work by local squash-merge and
+                closes the fork PR leaves GitHub recording CLOSED forever,
+                and that undercount would otherwise pin the repo at the
+                1-PR probe cap permanently.
   Otherwise CANDIDATE.
 
 Every skip must print a REASON backed by a number or by an explicit entry
@@ -37,6 +42,7 @@ authenticated as your contribution account.
 Configuration (all optional):
   --picks PATH / PICKS_FILE        ranked list to walk
                                    (default: /tmp/impact-picks.json)
+  --skip N                         walk past the first N candidates
   --gates PATH / PICK_GATES_FILE   gates file (default:
                                    $BURN_USAGE_STATE_DIR/pick-gates.json,
                                    i.e. ~/.burn-usage/pick-gates.json)
@@ -48,7 +54,11 @@ Configuration (all optional):
                                    no placeholder is present)
 
 Usage:
-  pick-next.py [--json] [--all] [--limit N] [--no-rerank]
+  pick-next.py [--json] [--all] [--skip N] [--limit N] [--no-rerank]
+
+--skip N walks past the first N candidates and stops at the next one, so a
+candidate you are ALREADY working does not hide the rest of the list. It is
+not a bypass: every gate still runs and still prints its evidence.
 """
 import argparse
 import json
@@ -129,7 +139,7 @@ def fetch_repo_data(repo, author):
         return {"error": str(exc)}
 
 
-def evaluate(item, blocked, dormant_days, fetched):
+def evaluate(item, blocked, dormant_days, fetched, proven_by=None):
     """Apply gates in order. Returns a row dict: rank, repo, verdict, evidence."""
     rank, repo = item["rank"], item["repo"]
     today = date.today()
@@ -174,6 +184,14 @@ def evaluate(item, blocked, dormant_days, fetched):
     open_prs = fetched["open_prs"]
     numbers = ", ".join(f"#{n}" for n in fetched["open_pr_numbers"]) or "none"
     merged_note = f"; merged ours: {merged}"
+    # A recorded proven_by note overrides a merged count of 0. It is printed
+    # as evidence like every other gate input: a cap decision nobody can see
+    # the reason for is the thing this walker exists to prevent.
+    override = (proven_by or {}).get(repo)
+    if override and merged == 0:
+        merged_note += (f"; proven_by: {override.get('reason', '(no reason recorded)')}"
+                        f" [{override.get('evidence', 'no evidence recorded')}]")
+        merged = None  # sentinel: proven, but not by a merged count
     if merged == 0:
         if open_prs >= UNPROVEN_CAP:
             return row(
@@ -181,7 +199,7 @@ def evaluate(item, blocked, dormant_days, fetched):
                 prefix + f"{open_prs} open ({numbers}) — unproven, 1-PR probe limit"
                 + merged_note,
             )
-    elif open_prs >= PROVEN_CAP:
+    elif open_prs >= PROVEN_CAP:  # merged > 0, or proven_by override
         return row(
             rank, repo, "CAP",
             prefix + f"{open_prs} open ({numbers}) — 3-PR cap" + merged_note,
@@ -202,8 +220,17 @@ def load_gates(path):
         with open(path) as fh:
             data = json.load(fh)
     except FileNotFoundError:
-        return 180, {}
+        return 180, {}, {}
     blocked = data.get("blocked", {})
+    proven = data.get("proven_by", {})
+    # An override with no URL is exactly the thing it must not be: a way to
+    # talk yourself past a cap. Fail here, naming the entry.
+    for repo, entry in proven.items():
+        if not isinstance(entry, dict) or not entry.get("evidence"):
+            raise GatesError(
+                f"\"proven_by\" entry for \"{repo}\" in {path} has no "
+                f"\"evidence\" — record the comment or commit URL that shows "
+                f"the work actually landed, or drop the entry")
     # A malformed "until" must fail HERE, naming the entry — not later as a
     # raw ValueError traceback from deep inside the gate walk.
     for repo, entry in blocked.items():
@@ -217,7 +244,7 @@ def load_gates(path):
                 f"invalid \"until\" date for \"{repo}\" in {path}: "
                 f"{until!r} — expected ISO format \"YYYY-MM-DD\" "
                 f"(e.g. \"2026-09-01\") or null")
-    return int(data.get("dormant_days", 180)), blocked
+    return int(data.get("dormant_days", 180)), blocked, proven
 
 
 def rerank(picks_path, rerank_cmd):
@@ -261,6 +288,10 @@ def main():
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("--all", action="store_true",
                     help="keep walking past the first candidate")
+    ap.add_argument("--skip", type=int, default=0, metavar="N",
+                    help="skip the first N candidates and stop at the next "
+                         "one, so a candidate you are already working does "
+                         "not hide the rest")
     ap.add_argument("--limit", type=int, default=None,
                     help="stop after N ranks")
     ap.add_argument("--picks", default=DEFAULT_PICKS)
@@ -292,14 +323,21 @@ def main():
         ranked = ranked[: args.limit]
 
     try:
-        dormant_days, blocked = load_gates(args.gates)
+        dormant_days, blocked, proven_by = load_gates(args.gates)
     except GatesError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
+    if args.skip < 0:
+        print("error: --skip takes a non-negative count", file=sys.stderr)
+        return 1
+
     rows = []
     candidates = []
+    # --all overrides --skip: it walks every rank rather than stopping at the
+    # (skip+1)-th candidate.
     stop_after_candidate = not args.all
+    wanted_candidates = args.skip + 1
 
     def worker(item):
         repo = item["repo"]
@@ -322,11 +360,11 @@ def main():
         while window and not stop:
             fut = window.popleft()
             item, fetched = fut.result()
-            r = evaluate(item, blocked, dormant_days, fetched)
+            r = evaluate(item, blocked, dormant_days, fetched, proven_by)
             rows.append(r)
             if r["verdict"] == "CANDIDATE":
                 candidates.append(r)
-                if stop_after_candidate:
+                if stop_after_candidate and len(candidates) >= wanted_candidates:
                     stop = True
             nxt = next(it, None)
             if nxt is not None and not stop:
@@ -336,7 +374,10 @@ def main():
     summary = {
         "ranks_walked": walked,
         "first_candidate": candidates[0] if candidates else None,
-        "candidates": candidates if args.all else candidates[:1],
+        "selected_candidate": (candidates[args.skip]
+                               if len(candidates) > args.skip else None),
+        "skipped": args.skip,
+        "candidates": candidates if args.all else candidates[:wanted_candidates],
         "cache_fetched_at": picks.get("cache_fetched_at"),
     }
 
@@ -356,7 +397,15 @@ def main():
         print(f"First candidate: {first['repo']} (rank {first['rank']}), "
               f"reached after walking {first['rank']} rank(s) "
               f"({walked} row(s) evaluated).")
-        if args.all:
+        if args.skip:
+            if len(candidates) > args.skip:
+                sel = candidates[args.skip]
+                print(f"Selected after skipping {args.skip}: {sel['repo']} "
+                      f"(rank {sel['rank']}).")
+            else:
+                print(f"Only {len(candidates)} candidate(s) found; "
+                      f"--skip {args.skip} skipped past all of them.")
+        if args.skip or args.all:
             print(f"All candidates ({len(candidates)}):")
             for c in candidates:
                 print(f"  rank {c['rank']:>3}: {c['repo']}")

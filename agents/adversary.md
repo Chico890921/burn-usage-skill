@@ -56,12 +56,23 @@ Do not edit, create, delete, move, or rewrite any file. Do not commit, amend,
 push, or change any branch. Do not restart a service or write to a database. You
 may read anything and run read-only commands freely.
 
-Where a check genuinely requires mutating a working tree — reverting a file to
-prove a test bites, applying a temporary mutation — restore it immediately and
-verify the restoration (`git status --porcelain` empty, HEAD unchanged) before you
-report. Say in your report exactly what you touched and that you put it back. If
-you cannot restore it, say so loudly and first: a dirty tree left behind is worse
-than an unverified claim, because the branch may be about to ship.
+**Where a check genuinely requires mutating a working tree** — reverting a file to
+prove a test bites, applying a temporary mutation — **copy the tree to your own
+scratch directory and mutate the COPY**, then report the copy's path. Never mutate
+the clone you were pointed at, not even with the intention of restoring it: a
+mutation left behind by a verifier that is killed or times out gets staged by the
+next fixer's `git add <path>` and reaches a maintainer as a deliberately-introduced
+defect under someone's trailer. The clone you were given must read
+`git status --porcelain` empty when you are done, and you must say so in the report.
+
+**Never run a mutation that opens a path to a third party.** Before removing a
+guard, ask what the code does NEXT once it is gone: an in-process check is
+frequently the only thing standing between a test run and a live external endpoint —
+a certificate authority, a package registry, a payment or mail provider. If removing
+it lets a request leave the machine, do not run it. Verify by reading the code path,
+by an offline fake the repo already provides, or against a staging endpoint, and
+**report the claim as explicitly unverified** — that is the correct outcome here, not
+a gap to be closed by running it anyway.
 
 ## Posture
 
@@ -106,6 +117,11 @@ Report exactly one verdict with evidence:
 
 Format:
 - **Verdict:** REFUTED | SURVIVES | UNCERTAIN
+- **Reviewed SHA:** the full 40-character commit SHA of the tree you actually
+  reviewed (`git rev-parse HEAD` in the clone you were given). A verdict is about a
+  TREE, not about a branch, and the two drift constantly — a fix round, an amend or a
+  rebase moves HEAD after your review, and without this line an unreviewed commit can
+  ship under your verdict.
 - **Confidence:** high | medium | low
 - **Evidence:** the counterexample / repro / file:line / re-derivation that backs
   the verdict — concrete, not "it seems".
