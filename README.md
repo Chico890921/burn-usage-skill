@@ -25,7 +25,7 @@ harness (e.g. Claude Code) where a **lead** session dispatches **implementer** a
 | `templates/` | Skeletons for the per-repo and per-human reference notes and the per-repo review-feedback log (§B9). |
 | `scripts/notif-watch.py` | The sole standing watcher: polls GitHub notifications with its own per-thread cursor, emits one line per updated thread. |
 | `scripts/usage_query.py` | On-demand quota utilization for Claude and/or Kimi, with a constant-burn "pace ceiling" so you know the moving target — and, when you're over it, the coast-back-to-pace time (`on pace in T`). |
-| `LICENSE` | MIT. |
+| `LICENSE` | MITNC-1.1. |
 
 ## Placeholder legend
 
@@ -115,5 +115,5 @@ harness (e.g. Claude Code) where a **lead** session dispatches **implementer** a
 
 ## License
 
-MIT — see `LICENSE`. This is a sanitized, non-personal copy shared for reuse; all
+Licensed under [MITNC-1.1](LICENSE) (MIT + No Capture). It gives the MIT permissions to everyone except the AI labs its section 2 excludes, and is source-available, not OSI open source. Versions published under MIT stay under [MIT](LICENSES/MIT.txt). This is a sanitized, non-personal copy shared for reuse; all
 identity- and machine-specific details have been replaced with placeholders.
